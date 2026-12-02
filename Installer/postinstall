@@ -1,0 +1,29 @@
+#!/bin/bash
+set -e
+
+APP_PATH="/Applications/DrumSoup.app"
+AU_PATH="${APP_PATH}/Contents/PlugIns/DrumSoupAU.appex"
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+
+# Register app & embedded AUv3 Instrument Extension for the active console user
+CONSOLE_USER=$(stat -f "%Su" /dev/console || true)
+
+if [ -d "${APP_PATH}" ]; then
+    "${LSREGISTER}" -f -R -trusted "${APP_PATH}" >/dev/null 2>&1 || true
+
+    if [ -n "${CONSOLE_USER}" ] && [ "${CONSOLE_USER}" != "root" ]; then
+        sudo -u "${CONSOLE_USER}" "${LSREGISTER}" -f -R -trusted "${APP_PATH}" >/dev/null 2>&1 || true
+        if [ -d "${AU_PATH}" ]; then
+            sudo -u "${CONSOLE_USER}" /usr/bin/pluginkit -a "${AU_PATH}" >/dev/null 2>&1 || true
+        fi
+    else
+        if [ -d "${AU_PATH}" ]; then
+            /usr/bin/pluginkit -a "${AU_PATH}" >/dev/null 2>&1 || true
+        fi
+    fi
+fi
+
+# Refresh macOS Audio Component Registrar so DAWs immediately detect DrumSoup Impact AUv3
+/usr/bin/killall -9 AudioComponentRegistrar >/dev/null 2>&1 || true
+
+exit 0

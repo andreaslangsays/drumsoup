@@ -1,0 +1,18 @@
+# Xcode & macOS build artifacts
+build/
+dist/
+DerivedData/
+*.xcresult
+*.xcarchive
+*.pkg
+*.dmg
+
+# Xcode user state
+*.xcuserdatad
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+
+# macOS system files
+.DS_Store
+._*

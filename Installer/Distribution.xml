@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>DrumSoup Impact 0.1.0</title>
+    <organization>com.drumsoup</organization>
+    <domains enable_localSystem="true"/>
+    <options customize="never" require-scripts="true" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <license file="../LICENSE" mime-type="text/plain"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <choices-outline>
+        <line choice="default">
+            <line choice="com.drumsoup.impact.pkg"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="com.drumsoup.impact.pkg" visible="false">
+        <pkg-ref id="com.drumsoup.impact.pkg"/>
+    </choice>
+    <pkg-ref id="com.drumsoup.impact.pkg" version="0.1.0" onConclusion="none">DrumSoup-Impact-Component.pkg</pkg-ref>
+</installer-gui-script>

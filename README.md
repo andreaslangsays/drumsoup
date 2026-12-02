@@ -1,0 +1,156 @@
+# DrumSoup Impact
+
+> **Analog-modellierter Drum-Synthesizer, Groovebox-Sequenzer & AUv3-Instrument für macOS**  
+> *Version `0.1.0` · macOS 14+ (Apple Silicon & Intel) · Standalone App + AUv3 (`aumu`) · Lizenz: GNU GPLv3*
+
+**DrumSoup Impact** ist eine freie, native macOS-App mit eingebettetem **Audio Unit v3 Instrument (AUv3)** – konzipiert als liebevoll-ironische virtuelle Hommage an den **Arturia DrumBrute Impact**, aber konsequent weitergedacht für die DAW-Welt:
+
+- **Alle 10 Drum-Stimmen komplett unabhängig bearbeitbar** (getrennte Regler für Tom Hi & Tom Low sowie Cymbal & Cowbell + erweiterte Klangparameter)
+- **Doppelte Automatisierung**: Alle Regler *und* Schalter (Color, Mute, Solo, Distortion On, Touch-Strip, Bank/Pattern/Song) als echte **DAW-AU-Parameter** automatisierbar **plus** interne **Step Parameter Locks** direkt im Sequenzer
+- **100 % MIDI-kompatibel zum Arturia DrumBrute Impact** – bestehende Hardware-MIDI-Aufnahmen können einfach auf eine DrumSoup-Impact-Spur gezogen werden
+- **Vollständige QWERTZ-Tastatursteuerung** mit integriertem **Key-Learn** und DAW-freundlichem Capture-Schalter
+- **Modernes Groovebox-UI** mit GPU-beschleunigten Encodern, OLED-Live-Visualizer und 5-Bus-Multi-Out
+
+---
+
+## Die 10 unabhängigen analogen Stimmen (C++20 Echtzeit-DSP)
+
+Alle Klänge werden komplett synthetisch in Echtzeit berechnet (keine Samples), sodass jede Reglerbewegung, DAW-Automation und jeder Parameter Lock unmittelbar und stufenlos greift.
+
+| # | Instrument | QWERTZ-Taste | Regler | Color-Effekt | Besonderheiten |
+|---|---|---|---|---|---|
+| 1 | **Kick** | `A` | `Pitch`, `Decay`, `Punch`, `Sub`, `Level` | **Drive** | Eigener Overdrive vor dem Mix (auch auf Kick Einzelausgang) |
+| 2 | **Snare 1** | `S` | `Pitch`, `Decay`, `Tone/Snap`, `Level` | **Body** | Dual-Resonator-Body + Bandpass-Noise-Snap |
+| 3 | **Snare 2** | `D` | `Pitch`, `Decay`, `Tone`, `Level` | **Clap** | Color schaltet auf analoge 4-Burst-Handclap um |
+| 4 | **Tom Hi** | `F` | `Pitch`, `Decay`, `Sweep`, `Level` | **Decay+** | Komplett getrennt von Tom Low |
+| 5 | **Tom Low** | `G` | `Pitch`, `Decay`, `Sweep`, `Level` | **Decay+** | Komplett getrennt von Tom Hi |
+| 6 | **Cymbal** | `H` | `Pitch`, `Decay`, `Tone`, `Level` | **Cym Tone** | 6-Oszillator-Metall-Cluster + Dual-Filter |
+| 7 | **Cowbell** | `J` | `Pitch`, `Decay`, `Tone`, `Level` | **Ring** | Dual-Square-Bandpass + virtueller Ring/Grit-Color |
+| 8 | **Closed Hat** | `K` | `Tone`, `Decay`, `Metal`, `Level` | **CH Decay** | Schneidet Open Hat authentisch ab (**Choke**) |
+| 9 | **Open Hat** | `L` | `Tone`, `Decay`, `Metal`, `Level` | **Harmonics** | Eigene Klangformung bei geteilter Choke-Stimme |
+| 10 | **FM Drum** | `Ö` | `Mod`, `FM Amt`, `Carrier`, `Decay`, `Grit`, `Level` | **Pitch Env** | 2-Operator-FM mit Self-Feedback & Pitch-Drop |
+
+**Output Circuit & Multi-Out (5 Stereo-Busse):**
+- **Bus 1 – Main Mix**: Summensignal inkl. zuschaltbarer **Master-Distortion** (`Drive` + `Distortion`) und Master-Level
+- **Bus 2 – Kick Out** (inkl. Kick Color Drive, ohne Master-Distortion)
+- **Bus 3 – Snares Out** (Snare 1 + Snare 2)
+- **Bus 4 – Hi-Hats Out** (Closed + Open Hat)
+- **Bus 5 – FM Drum Out**
+
+*(Wie bei der Hardware werden aktive Einzelausgänge standardmäßig aus dem Main Mix entfernt – optional umschaltbar im Setup.)*
+
+---
+
+## Sequenzer & Doppelte Automatisierung
+
+- **Speicher**: 4 Bänke (A–D) × 16 Patterns = **64 Patterns** (1–64 Steps, `<<`/`>>`, Pattern Follow, Extend `Shift+>>`) + **16 Songs** (Ketten aus bis zu 16 Patterns)
+- **Groove & Variation**:
+  - `Time Division`: `1/8`, `1/8T`, `1/16`, `1/16T`, `1/32`
+  - **Polyrhythmus**: eigene Spurlänge pro Instrument
+  - **Swing** (`50–75 %`, Global & pro Spur) + **Shift Timing** (`-50 %` bis `+50 %` pro Step oder Spur)
+  - **Random** (`0–100 %`, Global & pro Spur + Step-Repeat-Randomizer)
+  - **Touch-Strip**: **Roller** (Live & Rec), **Looper** (mit weiterlaufendem Song-Timing) und **Step Repeat** (`1–4`)
+- **DAW-AU-Automation**: Alle Klangregler (samplegenau rampbar) sowie alle Zustandsschalter (Color, Mute, Solo, Distortion On, Touch-Strip, Bank/Pattern/Song, Polyrhythm) sind über den `AUParameterTree` in Logic Pro, Ableton Live, GarageBand, Reaper & Co. automatisierbar.
+- **Interne Step Parameter Locks**: Mit **`Ä`** (oder Rechtsklick auf einen Step) beliebige Klangparameter und Schalter pro Step locken (cyanfarbener Ring am Regler & Indikator am Step). Beim nächsten ungelockten Step kehrt der Klang nahtlos auf den aktuellen Basis-/Automationswert zurück.
+
+---
+
+## 100 % Arturia DrumBrute Impact MIDI-Kompatibilität
+
+Die Standard-MIDI-Belegung entspricht exakt dem Arturia DrumBrute Impact (frei anpassbar unter **Key-Learn → MIDI Drum Map**):
+
+| Instrument | Normal-Note | Color-Note |
+|---|---|---|
+| Kick | `36` (C1) | `48` (C2) |
+| Snare 1 | `37` (C#1) | `49` (C#2) |
+| Snare 2 | `38` (D1) | `50` (D2) |
+| Tom Hi | `39` (D#1) | `51` (D#2) |
+| Tom Low | `40` (E1) | `52` (E2) |
+| Cymbal | `41` (F1) | `53` (F2) |
+| Cowbell | `42` (F#1) | `54` (F#2) *(DrumSoup-Erweiterung)* |
+| Closed Hat | `43` (G1) | `55` (G2) |
+| Open Hat | `44` (G#1) | `56` (G#2) |
+| FM Drum | `45` (A1) | `57` (A2) |
+
+- **Accent**: automatisch ab MIDI-Velocity `≥ 110` (konfigurierbar)
+- **Touch-Strip Roller/Looper**: MIDI **CC #9** (`0–24` Off, `25–49` 1/4, `50–74` 1/8, `75–99` 1/16, `100–127` 1/32)
+- **MIDI-Kanal**: Standard `Omni` (oder gezielt Kanal `1–16`)
+
+---
+
+## QWERTZ-Tastatursteuerung & Key-Learn
+
+Über den Schalter **QWERTZ AN/AUS** in der Kopfzeile lässt sich die Tastatursteuerung im DAW-Betrieb jederzeit aktivieren oder freigeben. Alle Belegungen lassen sich unter **KEY-LEARN** frei neu anlernen.
+
+| Bereich | Tasten (Standard Deutsch QWERTZ) | Funktion |
+|---|---|---|
+| **10 Drum-Pads** | `A S D F G H J K L Ö` | Kick, Sn1, Sn2, TomH, TomL, Cym, Cow, CH, OH, FM |
+| **Spiel-Modifier** | `Shift` / `Option (Alt)` / `Ctrl` + Pad | Accent / Color / Spur leise auswählen |
+| **Transport** | `Leertaste` · `⏎` · `R` (`⇧R`) · `T` | Play/Pause · Stop (3× All Notes Off) · Record (Unquant.) · Tap Tempo |
+| **Modi** | `Y` `X` `C` (`⇧C`) · `V` `B` `N` | Step · Accent · Color (Lock) · Pattern · Bank · Song |
+| **Mix & FX** | `M` (`⇧M`) · `,` (`⇧,`) · `.` · `-` | Mute (Clear) · Solo (Clear) · Metronom · Master Distortion |
+| **Pattern & Strip** | `Q` `W` (`⇧W`) · `E` (`⇧E`) · `Z` (`⇧Z`) · `U I O P` · `Ü` | `<<` / `>>` (Extend) · Follow (Copy) · Roller/Looper (Poly) · Touch-Strip · Last Step |
+| **Fokus & P-Lock** | `Tab` · `←/→` · `↑/↓` (`⇧` fein) · `1–8` (`⌥1–8`) · `Ä` | Fokus-Zone wechseln · Auswählen · Verstellen · Steps 1–16 · Parameter-Lock-Modus |
+
+---
+
+## Installation (App + AUv3-Instrument)
+
+### Option 1: macOS `.pkg`-Installer bauen & ausführen (empfohlen)
+Der Installer legt `DrumSoup.app` (inkl. eingebetteter `DrumSoupAU.appex`) in `/Applications` ab und registriert das AUv3-Instrument automatisch für Logic Pro, GarageBand, Ableton Live, Reaper usw.:
+
+```bash
+chmod +x Scripts/build_installer.sh
+./Scripts/build_installer.sh
+open dist/DrumSoup-Impact-0.1.0-macOS.pkg
+```
+
+### Option 2: Direktinstallation über Terminal
+Baut die Release-Version, kopiert sie nach `/Applications/DrumSoup.app`, registriert das AUv3-Plugin und prüft es direkt mit Apples `auval`:
+
+```bash
+chmod +x Scripts/install.sh
+./Scripts/install.sh
+```
+
+### Nutzung in der DAW
+Nach der Installation findest du das Plugin unter:
+> **AU-Instrumente → DrumSoup → DrumSoup Impact** *(Stereo oder Multi-Out 5× Stereo)*
+
+Manuelle AU-Validierung im Terminal:
+```bash
+auval -v aumu drsp DrSp
+```
+
+---
+
+## Entwicklung, Architektur & Tests
+
+### Projektstruktur
+```text
+DrumSoup/
+├── Shared/
+│   ├── DSP/            # C++20 Echtzeit-Synthese (10 Voices), 64-Step-Sequenzer, P-Locks, ObjC++ Bridge
+│   ├── AudioUnit/      # AUv3 AUAudioUnit, 89-Parameter AUParameterTree, AUViewController
+│   ├── Model/          # DrumSoupStore, isolierte DrumSoupTelemetry, QWERTZ KeyboardController + Key-Learn
+│   └── UI/             # SwiftUI Groovebox-Oberfläche & GPU-Canvas-Encoder
+├── DrumSoupApp/        # macOS Standalone Host (AVAudioEngine + AVAudioSourceNode + CoreMIDI)
+├── DrumSoupAU/         # AUv3 Instrument Extension (aumu / drsp / DrSp)
+├── DrumSoupTests/      # XCTest Suite (DSP, Color, Choke, Multi-Out, MIDI, AUParameterTree, Sequenzer, QWERTZ)
+├── Installer/          # macOS .pkg Distribution, HTML-Screens & postinstall AUv3-Registrierung
+└── Scripts/            # Xcode-Projektgenerator, Direkt-Installer & .pkg-Builder
+```
+
+### Unit-Tests ausführen
+```bash
+python3 Scripts/generate_xcodeproj.py
+xcodebuild -project DrumSoup.xcodeproj -scheme DrumSoup -configuration Debug ONLY_ACTIVE_ARCH=YES test
+```
+
+---
+
+## Lizenz & Hinweis
+
+Dieses Projekt steht unter der **GNU General Public License v3.0 (GPLv3)** – siehe [LICENSE](LICENSE).
+
+*Hinweis: DrumSoup Impact ist ein unabhängiges Open-Source-Projekt und steht in keiner geschäftlichen oder offiziellen Verbindung zur Arturia SA. „DrumBrute Impact“ ist eine eingetragene Marke von Arturia SA.*
