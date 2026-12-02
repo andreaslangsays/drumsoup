@@ -47,6 +47,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic) BOOL unquantizedRecord;
 @property (nonatomic) BOOL localControl;
 @property (nonatomic) BOOL removeMultiOutFromMix;
+@property (nonatomic) BOOL multiOutExtendedMode;
 @property (nonatomic) NSInteger midiChannel;
 @property (nonatomic, copy) NSArray<NSNumber *> *drumMapNormal;
 @property (nonatomic, copy) NSArray<NSNumber *> *drumMapColor;
@@ -63,7 +64,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (AUInternalRenderBlock)createInternalRenderBlockWithTransportBlock:(nullable AUHostTransportStateBlock)transportBlock
                                                  musicalContextBlock:(nullable AUHostMusicalContextBlock)musicalContextBlock;
 
-// Offline / test rendering helper
+// Offline / test rendering helpers
 - (void)renderFrames:(NSInteger)frameCount
           mixLeft:(float *)mixL
          mixRight:(float *)mixR
@@ -75,6 +76,19 @@ NS_ASSUME_NONNULL_BEGIN
           hostBPM:(double)hostBPM
          hostBeat:(double)hostBeat
         hostValid:(BOOL)hostValid;
+
+- (void)renderTenBusFrames:(NSInteger)frameCount
+                   mixLeft:(float *)mixL
+                  mixRight:(float *)mixR
+                  kickLeft:(nullable float *)kickL
+                snare1Left:(nullable float *)snare1L
+                snare2Left:(nullable float *)snare2L
+                 tomHiLeft:(nullable float *)tomHiL
+                tomLowLeft:(nullable float *)tomLowL
+                cymbalLeft:(nullable float *)cymbalL
+               cowbellLeft:(nullable float *)cowbellL
+                  hatsLeft:(nullable float *)hatsL
+                    fmLeft:(nullable float *)fmL;
 
 // Parameters
 - (void)setParameter:(DrumSoupParamID)paramID value:(float)value;

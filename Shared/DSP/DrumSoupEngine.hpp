@@ -12,7 +12,18 @@
 
 namespace drumsoup {
 
-static constexpr int kNumOutputBuses = 5; // 0:Mix, 1:Kick, 2:Snares, 3:HiHats, 4:FM
+// 10 Stereo Output Buses:
+// 0: Main Mix
+// 1: Kick Out
+// 2: Snare 1 Out (Classic Mode: Snares 1+2 combined)
+// 3: Snare 2 Out (Extended Mode)
+// 4: Tom Hi Out  (Extended Mode)
+// 5: Tom Low Out (Extended Mode)
+// 6: Cymbal Out  (Extended Mode)
+// 7: Cowbell Out (Extended Mode)
+// 8: Hi-Hats Out (Closed + Open Hat shared for authentic Choke)
+// 9: FM Drum Out
+static constexpr int kNumOutputBuses = 10;
 static constexpr int kMaxScheduledTriggers = 128;
 
 struct HostTransportInfo {
@@ -24,9 +35,9 @@ struct HostTransportInfo {
 
 struct MultiOutBuffers {
     // Each bus has left & right pointers (nullptr if bus is disabled / not provided)
-    float* left[kNumOutputBuses]  = {nullptr, nullptr, nullptr, nullptr, nullptr};
-    float* right[kNumOutputBuses] = {nullptr, nullptr, nullptr, nullptr, nullptr};
-    bool busEnabled[kNumOutputBuses] = {true, false, false, false, false};
+    float* left[kNumOutputBuses] = {};
+    float* right[kNumOutputBuses] = {};
+    bool busEnabled[kNumOutputBuses] = {true, false, false, false, false, false, false, false, false, false};
 };
 
 class DrumSoupEngine {
@@ -654,32 +665,52 @@ public:
             float vFM     = fmVoice_.process(sampleRate_);
             float vMetro  = metroOn ? metroVoice_.process(sampleRate_, metroVol) : 0.0f;
 
-            // Multi-Out Bus Routing (exact hardware behavior: Bus 1=Kick, Bus 2=Snares, Bus 3=HiHats, Bus 4=FM)
-            bool kickOutActive   = outs.busEnabled[1] && outs.left[1] != nullptr;
-            bool snaresOutActive = outs.busEnabled[2] && outs.left[2] != nullptr;
-            bool hatsOutActive   = outs.busEnabled[3] && outs.left[3] != nullptr;
-            bool fmOutActive     = outs.busEnabled[4] && outs.left[4] != nullptr;
-            bool removeFromMix   = settings_.removeMultiOutFromMix;
+            // Multi-Out Bus Routing (10 Stereo Buses)
+            // Classic Mode: Bus 1=Kick, Bus 2=Snares (1+2), Bus 8=Hi-Hats (CH+OH), Bus 9=FM (Toms/Cym/Cow remain in Mix)
+            // Extended Mode: Every voice isolated on its own bus (Bus 1..9), with CH+OH sharing Bus 8 for authentic Choke!
+            const bool extended      = settings_.multiOutExtendedMode;
+            const bool removeFromMix = settings_.removeMultiOutFromMix;
 
-            if (kickOutActive) {
-                outs.left[1][s] = vKick;
-                if (outs.right[1]) outs.right[1][s] = vKick;
-            }
-            if (snaresOutActive) {
-                float sn = vSnare1 + vSnare2;
-                outs.left[2][s] = sn;
-                if (outs.right[2]) outs.right[2][s] = sn;
-            }
-            if (hatsOutActive) {
-                outs.left[3][s] = vHats;
-                if (outs.right[3]) outs.right[3][s] = vHats;
-            }
-            if (fmOutActive) {
-                outs.left[4][s] = vFM;
-                if (outs.right[4]) outs.right[4][s] = vFM;
+            const bool kickOutActive    = outs.busEnabled[1] && outs.left[1] != nullptr;
+            const bool snare1OutActive  = outs.busEnabled[2] && outs.left[2] != nullptr;
+            const bool snare2OutActive  = extended && outs.busEnabled[3] && outs.left[3] != nullptr;
+            const bool tomHiOutActive   = extended && outs.busEnabled[4] && outs.left[4] != nullptr;
+            const bool tomLowOutActive  = extended && outs.busEnabled[5] && outs.left[5] != nullptr;
+            const bool cymbalOutActive  = extended && outs.busEnabled[6] && outs.left[6] != nullptr;
+            const bool cowbellOutActive = extended && outs.busEnabled[7] && outs.left[7] != nullptr;
+            const bool hatsOutActive    = outs.busEnabled[8] && outs.left[8] != nullptr;
+            const bool fmOutActive      = outs.busEnabled[9] && outs.left[9] != nullptr;
+
+            auto writeMonoBus = [&](int busIdx, float sample) {
+                outs.left[busIdx][s] = sample;
+                if (outs.right[busIdx]) outs.right[busIdx][s] = sample;
+            };
+
+            if (kickOutActive) writeMonoBus(1, vKick);
+
+            bool snare2RoutedOut = false;
+            if (extended) {
+                if (snare1OutActive) writeMonoBus(2, vSnare1);
+                if (snare2OutActive) {
+                    writeMonoBus(3, vSnare2);
+                    snare2RoutedOut = true;
+                }
+            } else {
+                // Classic Hardware Homage: Bus 2 carries both Snare 1 + Snare 2
+                if (snare1OutActive) {
+                    writeMonoBus(2, vSnare1 + vSnare2);
+                    snare2RoutedOut = true;
+                }
             }
 
-            // Main Mix Bus 0 (with subtle stereo spread for Toms/Cymbals/Hats, mono-centered Kick/Snares)
+            if (tomHiOutActive)   writeMonoBus(4, vTomHi);
+            if (tomLowOutActive)  writeMonoBus(5, vTomLow);
+            if (cymbalOutActive)  writeMonoBus(6, vCymbal);
+            if (cowbellOutActive) writeMonoBus(7, vCowbell);
+            if (hatsOutActive)    writeMonoBus(8, vHats);
+            if (fmOutActive)      writeMonoBus(9, vFM);
+
+            // Main Mix Bus 0 (subtle stereo width; routed voices removed when removeMultiOutFromMix is On)
             float mixL = 0.0f;
             float mixR = 0.0f;
 
@@ -687,14 +718,30 @@ public:
                 mixL += vKick;
                 mixR += vKick;
             }
-            if (!(snaresOutActive && removeFromMix)) {
-                mixL += vSnare1 + vSnare2 * 0.96f;
-                mixR += vSnare1 + vSnare2 * 1.04f;
+            if (!(snare1OutActive && removeFromMix)) {
+                mixL += vSnare1;
+                mixR += vSnare1;
             }
-            // Toms & Cymbal/Cowbell always feed Main Mix
-            mixL += vTomHi * 1.06f + vTomLow * 0.94f + vCymbal * 1.05f + vCowbell * 0.95f;
-            mixR += vTomHi * 0.94f + vTomLow * 1.06f + vCymbal * 0.95f + vCowbell * 1.05f;
-
+            if (!(snare2RoutedOut && removeFromMix)) {
+                mixL += vSnare2 * 0.96f;
+                mixR += vSnare2 * 1.04f;
+            }
+            if (!(tomHiOutActive && removeFromMix)) {
+                mixL += vTomHi * 1.06f;
+                mixR += vTomHi * 0.94f;
+            }
+            if (!(tomLowOutActive && removeFromMix)) {
+                mixL += vTomLow * 0.94f;
+                mixR += vTomLow * 1.06f;
+            }
+            if (!(cymbalOutActive && removeFromMix)) {
+                mixL += vCymbal * 1.05f;
+                mixR += vCymbal * 0.95f;
+            }
+            if (!(cowbellOutActive && removeFromMix)) {
+                mixL += vCowbell * 0.95f;
+                mixR += vCowbell * 1.05f;
+            }
             if (!(hatsOutActive && removeFromMix)) {
                 mixL += vHats * 0.96f;
                 mixR += vHats * 1.04f;

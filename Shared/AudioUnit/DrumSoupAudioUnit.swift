@@ -27,7 +27,18 @@ public final class DrumSoupAudioUnit: AUAudioUnit {
         try super.init(componentDescription: componentDescription, options: options)
 
         let defaultFormat = AVAudioFormat(standardFormatWithSampleRate: 44100.0, channels: 2)!
-        let busNames = ["Main Mix", "Kick Out", "Snares Out", "Hi-Hats Out", "FM Drum Out"]
+        let busNames = [
+            "Main Mix",
+            "Kick Out",
+            "Snare 1 Out",
+            "Snare 2 Out",
+            "Tom Hi Out",
+            "Tom Low Out",
+            "Cymbal Out",
+            "Cowbell Out",
+            "Hi-Hats Out",
+            "FM Drum Out"
+        ]
         var buses: [AUAudioUnitBus] = []
         for (idx, name) in busNames.enumerated() {
             let bus = try AUAudioUnitBus(format: defaultFormat)

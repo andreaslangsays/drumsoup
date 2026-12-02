@@ -248,19 +248,15 @@ struct MultiBusRenderCache {
 
     outs.busEnabled[1] = (kickL != nullptr);
     outs.left[1] = kickL;
-    outs.right[1] = nullptr;
 
     outs.busEnabled[2] = (snaresL != nullptr);
     outs.left[2] = snaresL;
-    outs.right[2] = nullptr;
 
-    outs.busEnabled[3] = (hatsL != nullptr);
-    outs.left[3] = hatsL;
-    outs.right[3] = nullptr;
+    outs.busEnabled[8] = (hatsL != nullptr);
+    outs.left[8] = hatsL;
 
-    outs.busEnabled[4] = (fmL != nullptr);
-    outs.left[4] = fmL;
-    outs.right[4] = nullptr;
+    outs.busEnabled[9] = (fmL != nullptr);
+    outs.left[9] = fmL;
 
     HostTransportInfo host;
     host.valid = hostValid ? true : false;
@@ -268,6 +264,34 @@ struct MultiBusRenderCache {
     host.tempoBPM = hostBPM;
     host.currentBeat = hostBeat;
 
+    _engine->process(static_cast<int32_t>(frameCount), outs, host);
+}
+
+- (void)renderTenBusFrames:(NSInteger)frameCount
+                   mixLeft:(float *)mixL
+                  mixRight:(float *)mixR
+                  kickLeft:(nullable float *)kickL
+                snare1Left:(nullable float *)snare1L
+                snare2Left:(nullable float *)snare2L
+                 tomHiLeft:(nullable float *)tomHiL
+                tomLowLeft:(nullable float *)tomLowL
+                cymbalLeft:(nullable float *)cymbalL
+               cowbellLeft:(nullable float *)cowbellL
+                  hatsLeft:(nullable float *)hatsL
+                    fmLeft:(nullable float *)fmL {
+    MultiOutBuffers outs;
+    outs.busEnabled[0] = true;              outs.left[0] = mixL; outs.right[0] = mixR;
+    outs.busEnabled[1] = (kickL != nil);    outs.left[1] = kickL;
+    outs.busEnabled[2] = (snare1L != nil);  outs.left[2] = snare1L;
+    outs.busEnabled[3] = (snare2L != nil);  outs.left[3] = snare2L;
+    outs.busEnabled[4] = (tomHiL != nil);   outs.left[4] = tomHiL;
+    outs.busEnabled[5] = (tomLowL != nil);  outs.left[5] = tomLowL;
+    outs.busEnabled[6] = (cymbalL != nil);  outs.left[6] = cymbalL;
+    outs.busEnabled[7] = (cowbellL != nil); outs.left[7] = cowbellL;
+    outs.busEnabled[8] = (hatsL != nil);    outs.left[8] = hatsL;
+    outs.busEnabled[9] = (fmL != nil);      outs.left[9] = fmL;
+
+    HostTransportInfo host;
     _engine->process(static_cast<int32_t>(frameCount), outs, host);
 }
 
@@ -609,6 +633,7 @@ struct MultiBusRenderCache {
     snap.unquantizedRecord = s.unquantizedRecord ? YES : NO;
     snap.localControl = s.localControl ? YES : NO;
     snap.removeMultiOutFromMix = s.removeMultiOutFromMix ? YES : NO;
+    snap.multiOutExtendedMode = s.multiOutExtendedMode ? YES : NO;
     snap.midiChannel = s.midiChannel;
 
     NSMutableArray *norm = [NSMutableArray arrayWithCapacity:DSInstrumentCount];
@@ -638,6 +663,7 @@ struct MultiBusRenderCache {
     s.unquantizedRecord = settings.unquantizedRecord ? true : false;
     s.localControl = settings.localControl ? true : false;
     s.removeMultiOutFromMix = settings.removeMultiOutFromMix ? true : false;
+    s.multiOutExtendedMode = settings.multiOutExtendedMode ? true : false;
     s.midiChannel = static_cast<uint8_t>(std::clamp<NSInteger>(settings.midiChannel, 0, 16));
 
     if (settings.drumMapNormal.count == DSInstrumentCount) {
@@ -756,6 +782,7 @@ struct MultiBusRenderCache {
         @"unquant": @(ds.unquantizedRecord),
         @"localCtrl": @(ds.localControl),
         @"removeMultiOut": @(ds.removeMultiOutFromMix),
+        @"multiOutExt": @(ds.multiOutExtendedMode),
         @"midiCh": @(ds.midiChannel),
         @"dmNormal": dmN,
         @"dmColor": dmC
@@ -866,6 +893,7 @@ struct MultiBusRenderCache {
             if (sd[@"unquant"]) ds.unquantizedRecord = [sd[@"unquant"] boolValue];
             if (sd[@"localCtrl"]) ds.localControl = [sd[@"localCtrl"] boolValue];
             if (sd[@"removeMultiOut"]) ds.removeMultiOutFromMix = [sd[@"removeMultiOut"] boolValue];
+            if (sd[@"multiOutExt"]) ds.multiOutExtendedMode = [sd[@"multiOutExt"] boolValue];
             if (sd[@"midiCh"]) ds.midiChannel = static_cast<uint8_t>(std::clamp<int>([sd[@"midiCh"] intValue], 0, 16));
             NSArray *dmN = sd[@"dmNormal"];
             if ([dmN isKindOfClass:[NSArray class]] && dmN.count == DSInstrumentCount) {

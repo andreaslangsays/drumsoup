@@ -1,7 +1,7 @@
 # DrumSoup Impact
 
 > **Analog-modellierter Drum-Synthesizer, Groovebox-Sequenzer & AUv3-Instrument für macOS**  
-> *Version `0.1.0` · macOS 14+ (Apple Silicon & Intel) · Standalone App + AUv3 (`aumu`) · Lizenz: GNU GPLv3*
+> *Version `0.2.0` · macOS 14+ (Apple Silicon & Intel) · Standalone App + AUv3 (`aumu`) · Lizenz: GNU GPLv3*
 
 **DrumSoup Impact** ist eine freie, native macOS-App mit eingebettetem **Audio Unit v3 Instrument (AUv3)** – konzipiert als liebevoll-ironische virtuelle Hommage an den **Arturia DrumBrute Impact**, aber konsequent weitergedacht für die DAW-Welt:
 
@@ -9,7 +9,7 @@
 - **Doppelte Automatisierung**: Alle Regler *und* Schalter (Color, Mute, Solo, Distortion On, Touch-Strip, Bank/Pattern/Song) als echte **DAW-AU-Parameter** automatisierbar **plus** interne **Step Parameter Locks** direkt im Sequenzer
 - **100 % MIDI-kompatibel zum Arturia DrumBrute Impact** – bestehende Hardware-MIDI-Aufnahmen können einfach auf eine DrumSoup-Impact-Spur gezogen werden
 - **Vollständige QWERTZ-Tastatursteuerung** mit integriertem **Key-Learn** und DAW-freundlichem Capture-Schalter
-- **Modernes Groovebox-UI** mit GPU-beschleunigten Encodern, OLED-Live-Visualizer und 5-Bus-Multi-Out
+- **Modernes Groovebox-UI** mit GPU-beschleunigten Encodern, OLED-Live-Visualizer und **10-Bus-Multi-Out** (Erweiterter Einzelausgangs-Modus oder Classic Hardware-Hommage)
 
 ---
 
@@ -30,14 +30,22 @@ Alle Klänge werden komplett synthetisch in Echtzeit berechnet (keine Samples), 
 | 9 | **Open Hat** | `L` | `Tone`, `Decay`, `Metal`, `Level` | **Harmonics** | Eigene Klangformung bei geteilter Choke-Stimme |
 | 10 | **FM Drum** | `Ö` | `Mod`, `FM Amt`, `Carrier`, `Decay`, `Grit`, `Level` | **Pitch Env** | 2-Operator-FM mit Self-Feedback & Pitch-Drop |
 
-**Output Circuit & Multi-Out (5 Stereo-Busse):**
-- **Bus 1 – Main Mix**: Summensignal inkl. zuschaltbarer **Master-Distortion** (`Drive` + `Distortion`) und Master-Level
-- **Bus 2 – Kick Out** (inkl. Kick Color Drive, ohne Master-Distortion)
-- **Bus 3 – Snares Out** (Snare 1 + Snare 2)
-- **Bus 4 – Hi-Hats Out** (Closed + Open Hat)
-- **Bus 5 – FM Drum Out**
+**Output Circuit & Multi-Out (10 Stereo-Busse — umschaltbar zwischen Erweitertem Modus & Classic Hardware-Hommage):**
 
-*(Wie bei der Hardware werden aktive Einzelausgänge standardmäßig aus dem Main Mix entfernt – optional umschaltbar im Setup.)*
+| Bus | Name | Erweiterter Modus *(Standard)* | Classic Hardware-Hommage |
+|---|---|---|---|
+| **Bus 1** | `Main Mix` | Summe aller nicht gerouteten Spuren + **Master Distortion** | Summe inkl. Toms, Cymbal, Cowbell + **Master Distortion** |
+| **Bus 2** | `Kick Out` | Kick (inkl. Color Drive) | Kick (inkl. Color Drive) |
+| **Bus 3** | `Snare 1 Out` | Snare 1 (isoliert) | Snares (Snare 1 + Snare 2 kombiniert) |
+| **Bus 4** | `Snare 2 Out` | Snare 2 (isoliert) | *(infill auf Bus 3 / Mix)* |
+| **Bus 5** | `Tom Hi Out` | Tom Hi (isoliert) | *(im Main Mix)* |
+| **Bus 6** | `Tom Low Out` | Tom Low (isoliert) | *(im Main Mix)* |
+| **Bus 7** | `Cymbal Out` | Cymbal (isoliert) | *(im Main Mix)* |
+| **Bus 8** | `Cowbell Out` | Cowbell (isoliert) | *(im Main Mix)* |
+| **Bus 9** | `Hi-Hats Out` | Closed + Open Hat *(geteilt für echtes Choke)* | Closed + Open Hat *(geteilt für echtes Choke)* |
+| **Bus 10** | `FM Drum Out` | FM Drum (isoliert) | FM Drum (isoliert) |
+
+*(Wie bei der Hardware werden aktive Einzelausgänge standardmäßig aus dem Main Mix entfernt – unter **Key-Learn & Setup → Presets & Multi-Out** jederzeit umschaltbar.)*
 
 ---
 
@@ -102,7 +110,7 @@ Der Installer legt `DrumSoup.app` (inkl. eingebetteter `DrumSoupAU.appex`) in `/
 ```bash
 chmod +x Scripts/build_installer.sh
 ./Scripts/build_installer.sh
-open dist/DrumSoup-Impact-0.1.0-macOS.pkg
+open dist/DrumSoup-Impact-0.2.0-macOS.pkg
 ```
 
 ### Option 2: Direktinstallation über Terminal
@@ -115,7 +123,7 @@ chmod +x Scripts/install.sh
 
 ### Nutzung in der DAW
 Nach der Installation findest du das Plugin unter:
-> **AU-Instrumente → DrumSoup → DrumSoup Impact** *(Stereo oder Multi-Out 5× Stereo)*
+> **AU-Instrumente → DrumSoup → DrumSoup Impact** *(Stereo oder Multi-Out 10× Stereo)*
 
 Manuelle AU-Validierung im Terminal:
 ```bash

@@ -13,7 +13,7 @@ public struct SettingsAndKeyLearnSheet: View {
         VStack(spacing: 0) {
             // Header
             HStack {
-                Text("DrumSoup Impact v0.1.0 — Einstellungen & QWERTZ Key-Learn")
+                Text("DrumSoup Impact v0.2.0 — Einstellungen & QWERTZ Key-Learn")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(.white)
                 Spacer()
@@ -302,13 +302,38 @@ public struct SettingsAndKeyLearnSheet: View {
     // MARK: - Tab 3: Presets & Multi-Out
     private var presetsAndRoutingTab: some View {
         VStack(alignment: .leading, spacing: 14) {
-            GroupBox("AUv3 Multi-Out Routing (5 Stereo-Busse)") {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Bus 1: Main Mix (inkl. Master Distortion) · Bus 2: Kick (inkl. Drive) · Bus 3: Snares · Bus 4: Hi-Hats · Bus 5: FM Drum")
-                        .font(.system(size: 11))
-                        .foregroundColor(DSTheme.textSecondary)
+            GroupBox("AUv3 Multi-Out Routing (10 Stereo-Busse)") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Picker("Multi-Out Modus", selection: Binding(
+                        get: { store.settingsSnapshot.multiOutExtendedMode },
+                        set: { store.settingsSnapshot.multiOutExtendedMode = $0; applySettings() }
+                    )) {
+                        Text("Erweitert: Alle einzeln (10 Busse)").tag(true)
+                        Text("Classic Hardware-Hommage (4 Outs)").tag(false)
+                    }
+                    .pickerStyle(.segmented)
 
-                    Toggle("Wie Hardware: Aktive Einzelausgänge aus dem Main Mix entfernen", isOn: Binding(
+                    if store.settingsSnapshot.multiOutExtendedMode {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Erweiterter Modus aktiv — jedes Instrument auf eigenem Einzelausgang (Hi-Hats geteilt für echtes Choke):")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(DSTheme.ledCyanPLock)
+                            Text("Bus 1: Main Mix (inkl. Master Distortion) · Bus 2: Kick (inkl. Drive) · Bus 3: Snare 1 · Bus 4: Snare 2 · Bus 5: Tom Hi · Bus 6: Tom Low · Bus 7: Cymbal · Bus 8: Cowbell · Bus 9: Hi-Hats (CH + OH) · Bus 10: FM Drum")
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundColor(DSTheme.textSecondary)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Classic Hardware-Hommage aktiv (wie DrumBrute Impact Hardware):")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundColor(DSTheme.impactOrange)
+                            Text("Bus 1: Main Mix (inkl. Toms, Cymbal, Cowbell & Master Distortion) · Bus 2: Kick · Bus 3: Snares (1+2 zusammen) · Bus 9: Hi-Hats (CH + OH) · Bus 10: FM Drum")
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundColor(DSTheme.textSecondary)
+                        }
+                    }
+
+                    Toggle("Aktive Einzelausgänge aus dem Main Mix entfernen (wie Hardware)", isOn: Binding(
                         get: { store.settingsSnapshot.removeMultiOutFromMix },
                         set: { store.settingsSnapshot.removeMultiOutFromMix = $0; applySettings() }
                     ))

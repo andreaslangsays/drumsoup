@@ -87,7 +87,7 @@ public struct DrumSoupMainView: View {
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .foregroundColor(.white.opacity(0.86))
 
-                Text("v0.1.0 · AUv3")
+                Text("v0.2.0 · AUv3")
                     .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                     .foregroundColor(DSTheme.textMuted)
                     .padding(.top, 2)

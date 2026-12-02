@@ -271,4 +271,72 @@ final class DrumSoupTests: XCTestCase {
         XCTAssertEqual(bridge.getParameter(DSParamCowDecay), 0.75, accuracy: 0.001)
         XCTAssertEqual(bridge.getParameter(DSParamCymDecay), 0.25, accuracy: 0.001)
     }
+
+    // 11. Extended 10-Bus Multi-Out (all instruments isolated, CH+OH shared for Choke) vs Classic 4-Out Homage Mode
+    func testExtendedTenBusAndClassicMultiOutModes() throws {
+        let au = try makeAU()
+        let bridge = au.bridge
+        XCTAssertEqual(au.outputBusses.count, 10, "AU should expose 10 stereo output buses (Main Mix + 9 Individual Outs)")
+
+        let frames = 2048
+
+        // Extended Mode (default ON): test Tom Hi -> Bus 4, Cowbell -> Bus 7, Snare 2 -> Bus 3, Open Hat -> Bus 8
+        let extSettings = bridge.deviceSettings()
+        extSettings.multiOutExtendedMode = true
+        extSettings.removeMultiOutFromMix = true
+        bridge.applyDeviceSettings(extSettings)
+
+        bridge.allNotesOff()
+        bridge.triggerPad(Int(DSInstrumentTomHi.rawValue), velocity: 0.9, forceAccent: false, forceColor: false, recordIfArmed: false)
+        bridge.triggerPad(Int(DSInstrumentCowbell.rawValue), velocity: 0.9, forceAccent: false, forceColor: false, recordIfArmed: false)
+        bridge.triggerPad(Int(DSInstrumentSnare2.rawValue), velocity: 0.9, forceAccent: false, forceColor: false, recordIfArmed: false)
+
+        var mixL = [Float](repeating: 0, count: frames)
+        var mixR = [Float](repeating: 0, count: frames)
+        var kick = [Float](repeating: 0, count: frames)
+        var sn1 = [Float](repeating: 0, count: frames)
+        var sn2 = [Float](repeating: 0, count: frames)
+        var tomH = [Float](repeating: 0, count: frames)
+        var tomL = [Float](repeating: 0, count: frames)
+        var cym = [Float](repeating: 0, count: frames)
+        var cow = [Float](repeating: 0, count: frames)
+        var hats = [Float](repeating: 0, count: frames)
+        var fm = [Float](repeating: 0, count: frames)
+
+        bridge.renderTenBusFrames(frames, mixLeft: &mixL, mixRight: &mixR,
+                                  kickLeft: &kick, snare1Left: &sn1, snare2Left: &sn2,
+                                  tomHiLeft: &tomH, tomLowLeft: &tomL, cymbalLeft: &cym,
+                                  cowbellLeft: &cow, hatsLeft: &hats, fmLeft: &fm)
+
+        XCTAssertGreaterThan(rms(tomH), 0.03, "Extended Mode: Tom Hi should render to Bus 4")
+        XCTAssertGreaterThan(rms(cow), 0.03, "Extended Mode: Cowbell should render to Bus 7")
+        XCTAssertGreaterThan(rms(sn2), 0.03, "Extended Mode: Snare 2 should render to Bus 3")
+        XCTAssertLessThan(rms(sn1), 0.001, "Extended Mode: Snare 1 Bus 2 should stay silent when only Snare 2 plays")
+        XCTAssertLessThan(rms(mixL), 0.001, "Extended Mode: Routed instruments should be removed from Main Mix Bus 0")
+
+        // Classic Mode (Hardware Homage): Snare 2 routes to shared Snares Bus 2, Tom Hi stays in Main Mix Bus 0!
+        let classicSettings = bridge.deviceSettings()
+        classicSettings.multiOutExtendedMode = false
+        classicSettings.removeMultiOutFromMix = true
+        bridge.applyDeviceSettings(classicSettings)
+
+        bridge.allNotesOff()
+        bridge.triggerPad(Int(DSInstrumentTomHi.rawValue), velocity: 0.9, forceAccent: false, forceColor: false, recordIfArmed: false)
+        bridge.triggerPad(Int(DSInstrumentSnare2.rawValue), velocity: 0.9, forceAccent: false, forceColor: false, recordIfArmed: false)
+
+        mixL = [Float](repeating: 0, count: frames)
+        sn1 = [Float](repeating: 0, count: frames)
+        sn2 = [Float](repeating: 0, count: frames)
+        tomH = [Float](repeating: 0, count: frames)
+
+        bridge.renderTenBusFrames(frames, mixLeft: &mixL, mixRight: &mixR,
+                                  kickLeft: &kick, snare1Left: &sn1, snare2Left: &sn2,
+                                  tomHiLeft: &tomH, tomLowLeft: &tomL, cymbalLeft: &cym,
+                                  cowbellLeft: &cow, hatsLeft: &hats, fmLeft: &fm)
+
+        XCTAssertGreaterThan(rms(sn1), 0.03, "Classic Mode: Snare 2 should sum into Snares Bus 2")
+        XCTAssertLessThan(rms(sn2), 0.001, "Classic Mode: Bus 3 (Snare 2 Out) should be silent")
+        XCTAssertLessThan(rms(tomH), 0.001, "Classic Mode: Bus 4 (Tom Hi Out) should be silent")
+        XCTAssertGreaterThan(rms(mixL), 0.03, "Classic Mode: Tom Hi should remain in Main Mix Bus 0")
+    }
 }

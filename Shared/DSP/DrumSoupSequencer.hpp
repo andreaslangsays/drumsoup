@@ -207,6 +207,7 @@ struct DeviceSettings {
     bool unquantizedRecord = false;
     bool localControl = true;
     bool removeMultiOutFromMix = true; // Like hardware: active individual outs are removed from Main Mix
+    bool multiOutExtendedMode = true;  // true = 10 buses (all instruments isolated, CH+OH shared for Choke); false = Classic 5-bus hardware homage
     uint8_t midiChannel = 0; // 0 = Omni, 1..16
 
     // Default DrumBrute Impact Drum Map (manual p. 103: 36-45 normal, 48-57 colored; Cowbell Color added at 54)
