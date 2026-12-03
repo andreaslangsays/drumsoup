@@ -9,7 +9,8 @@ public struct InstrumentRackView: View {
             leftUtilityStrip
                 .frame(width: 84)
 
-            // All 10 Drum Voices on their own dedicated, independent Groovebox strips!
+            // All 10 Drum Voices on their own dedicated Groovebox strips —
+            // Top row always matches the original Arturia DrumBrute Impact knob order!
             instrumentStrip(
                 instrument: DSInstrumentKick,
                 title: "KICK",
@@ -19,7 +20,7 @@ public struct InstrumentRackView: View {
                 colorLabel: "DRIVE",
                 colorPID: DSParamKickColor,
                 knobPairs: [
-                    [(DSParamKickPitch, "Pitch"), (DSParamKickDecay, "Decay")],
+                    [(DSParamKickDecay, "Decay"), (DSParamKickPitch, "Pitch")],
                     [(DSParamKickPunch, "Punch"), (DSParamKickSub, "Sub")],
                     [(DSParamKickLevel, "Level")]
                 ]
@@ -34,8 +35,8 @@ public struct InstrumentRackView: View {
                 colorLabel: "BODY",
                 colorPID: DSParamSnare1Color,
                 knobPairs: [
-                    [(DSParamSnare1Pitch, "Pitch"), (DSParamSnare1Decay, "Decay")],
-                    [(DSParamSnare1ToneSnap, "Tn/Sn")],
+                    [(DSParamSnare1Decay, "Decay"), (DSParamSnare1ToneSnap, "Tn/Sn")],
+                    [(DSParamSnare1Pitch, "Pitch")],
                     [(DSParamSnare1Level, "Level")]
                 ]
             )
@@ -49,8 +50,8 @@ public struct InstrumentRackView: View {
                 colorLabel: "CLAP",
                 colorPID: DSParamSnare2Color,
                 knobPairs: [
-                    [(DSParamSnare2Pitch, "Pitch"), (DSParamSnare2Decay, "Decay")],
-                    [(DSParamSnare2Tone, "Tone")],
+                    [(DSParamSnare2Decay, "Decay"), (DSParamSnare2Tone, "Tone")],
+                    [(DSParamSnare2Pitch, "Pitch")],
                     [(DSParamSnare2Level, "Level")]
                 ]
             )
@@ -94,8 +95,8 @@ public struct InstrumentRackView: View {
                 colorLabel: "CYM TONE",
                 colorPID: DSParamCymColor,
                 knobPairs: [
-                    [(DSParamCymPitch, "Pitch"), (DSParamCymDecay, "Decay")],
-                    [(DSParamCymTone, "Tone")],
+                    [(DSParamCymDecay, "Cym Dcy"), (DSParamCymTone, "Tone")],
+                    [(DSParamCymPitch, "Pitch")],
                     [(DSParamCymLevel, "Level")]
                 ]
             )
@@ -124,7 +125,7 @@ public struct InstrumentRackView: View {
                 colorLabel: "CH DECAY",
                 colorPID: DSParamClosedHatColor,
                 knobPairs: [
-                    [(DSParamClosedHatTone, "Tone"), (DSParamClosedHatDecay, "Decay")],
+                    [(DSParamClosedHatTone, "Hats Tn"), (DSParamClosedHatDecay, "Decay")],
                     [(DSParamClosedHatMetal, "Metal")],
                     [(DSParamClosedHatLevel, "Level")]
                 ]
@@ -139,7 +140,7 @@ public struct InstrumentRackView: View {
                 colorLabel: "HARMONICS",
                 colorPID: DSParamOpenHatColor,
                 knobPairs: [
-                    [(DSParamOpenHatTone, "Tone"), (DSParamOpenHatDecay, "Decay")],
+                    [(DSParamOpenHatDecay, "OH Dcy"), (DSParamOpenHatTone, "Tone")],
                     [(DSParamOpenHatMetal, "Metal")],
                     [(DSParamOpenHatLevel, "Level")]
                 ]
@@ -155,7 +156,7 @@ public struct InstrumentRackView: View {
                 colorPID: DSParamFMColor,
                 knobPairs: [
                     [(DSParamFMModPitch, "Mod"), (DSParamFMAmount, "FM Amt")],
-                    [(DSParamFMCarrierPitch, "Carrier"), (DSParamFMDecay, "Decay")],
+                    [(DSParamFMDecay, "Decay"), (DSParamFMCarrierPitch, "Carrier")],
                     [(DSParamFMFeedback, "Grit"), (DSParamFMLevel, "Level")]
                 ]
             )

@@ -153,12 +153,15 @@ public final class DrumSoupStore: ObservableObject {
     }
 
     private func startTelemetryTimer() {
-        // 30 Hz smooth visual telemetry routed ONLY to `telemetry` (never blocks or re-renders knobs/buttons!)
-        telemetryTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
+        // 45 Hz smooth visual telemetry scheduled on .common RunLoop mode so step playhead,
+        // pad flashes, and OLED visualizer NEVER freeze while dragging knobs or pressing buttons!
+        let timer = Timer(timeInterval: 1.0 / 45.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
                 self?.pollTelemetry()
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        telemetryTimer = timer
     }
 
     private func pollTelemetry() {
@@ -197,7 +200,7 @@ public final class DrumSoupStore: ObservableObject {
                 nextFlashes[i] = 1.0
                 flashesChanged = true
             } else if nextFlashes[i] > 0.02 {
-                nextFlashes[i] *= 0.78
+                nextFlashes[i] *= 0.84
                 flashesChanged = true
             } else if nextFlashes[i] != 0.0 {
                 nextFlashes[i] = 0.0

@@ -59,8 +59,8 @@ public:
             case DSParamKickPitch:        return 0.38f;
             case DSParamKickLevel:        return 0.85f;
             case DSParamKickColor:        return 0.0f;
-            case DSParamKickPunch:        return 0.55f;
-            case DSParamKickSub:          return 0.40f;
+            case DSParamKickPunch:        return 0.42f;
+            case DSParamKickSub:          return 0.35f;
 
             // 2. Snare 1
             case DSParamSnare1Decay:      return 0.42f;
@@ -125,7 +125,7 @@ public:
             case DSParamFMCarrierPitch:   return 0.35f;
             case DSParamFMLevel:          return 0.78f;
             case DSParamFMColor:          return 0.0f;
-            case DSParamFMFeedback:       return 0.18f;
+            case DSParamFMFeedback:       return 0.0f;
 
             // Output & Metronome
             case DSParamMasterDistortion:   return 0.25f;

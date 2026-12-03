@@ -98,26 +98,26 @@ public enum DrumSoupParameterCatalog {
     // MARK: - 10 Independent Instrument Specs
 
     public static let kickSpecs: [DrumSoupParamSpec] = [
-        .init(id: DSParamKickPitch, identifier: "kickPitch", name: "Kick Pitch", shortLabel: "Pitch", min: 0, max: 1, defaultValue: 0.38, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamKickDecay, identifier: "kickDecay", name: "Kick Decay", shortLabel: "Decay", min: 0, max: 1, defaultValue: 0.45, unit: .generic, valueStrings: nil, isSwitch: false),
-        .init(id: DSParamKickPunch, identifier: "kickPunch", name: "Kick Punch", shortLabel: "Punch", min: 0, max: 1, defaultValue: 0.55, unit: .generic, valueStrings: nil, isSwitch: false),
-        .init(id: DSParamKickSub,   identifier: "kickSub",   name: "Kick Sub",   shortLabel: "Sub",   min: 0, max: 1, defaultValue: 0.40, unit: .generic, valueStrings: nil, isSwitch: false),
+        .init(id: DSParamKickPitch, identifier: "kickPitch", name: "Kick Pitch", shortLabel: "Pitch", min: 0, max: 1, defaultValue: 0.38, unit: .generic, valueStrings: nil, isSwitch: false),
+        .init(id: DSParamKickPunch, identifier: "kickPunch", name: "Kick Punch", shortLabel: "Punch", min: 0, max: 1, defaultValue: 0.42, unit: .generic, valueStrings: nil, isSwitch: false),
+        .init(id: DSParamKickSub,   identifier: "kickSub",   name: "Kick Sub",   shortLabel: "Sub",   min: 0, max: 1, defaultValue: 0.35, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamKickLevel, identifier: "kickLevel", name: "Kick Level", shortLabel: "Level", min: 0, max: 1, defaultValue: 0.85, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamKickColor, identifier: "kickColor", name: "Kick Color (Drive)", shortLabel: "Drive", min: 0, max: 1, defaultValue: 0, unit: .boolean, valueStrings: ["Off", "Drive"], isSwitch: true)
     ]
 
     public static let snare1Specs: [DrumSoupParamSpec] = [
-        .init(id: DSParamSnare1Pitch,    identifier: "snare1Pitch",    name: "Snare 1 Pitch",     shortLabel: "Pitch",     min: 0, max: 1, defaultValue: 0.50, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamSnare1Decay,    identifier: "snare1Decay",    name: "Snare 1 Decay",     shortLabel: "Decay",     min: 0, max: 1, defaultValue: 0.42, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamSnare1ToneSnap, identifier: "snare1ToneSnap", name: "Snare 1 Tone/Snap", shortLabel: "Tone/Snap", min: 0, max: 1, defaultValue: 0.50, unit: .generic, valueStrings: nil, isSwitch: false),
+        .init(id: DSParamSnare1Pitch,    identifier: "snare1Pitch",    name: "Snare 1 Pitch",     shortLabel: "Pitch",     min: 0, max: 1, defaultValue: 0.50, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamSnare1Level,    identifier: "snare1Level",    name: "Snare 1 Level",     shortLabel: "Level",     min: 0, max: 1, defaultValue: 0.80, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamSnare1Color,    identifier: "snare1Color",    name: "Snare 1 Color (Body)", shortLabel: "Body",   min: 0, max: 1, defaultValue: 0, unit: .boolean, valueStrings: ["Off", "Body"], isSwitch: true)
     ]
 
     public static let snare2Specs: [DrumSoupParamSpec] = [
-        .init(id: DSParamSnare2Pitch, identifier: "snare2Pitch", name: "Snare 2 Pitch", shortLabel: "Pitch", min: 0, max: 1, defaultValue: 0.50, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamSnare2Decay, identifier: "snare2Decay", name: "Snare 2 Decay", shortLabel: "Decay", min: 0, max: 1, defaultValue: 0.45, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamSnare2Tone,  identifier: "snare2Tone",  name: "Snare 2 Tone",  shortLabel: "Tone",  min: 0, max: 1, defaultValue: 0.55, unit: .generic, valueStrings: nil, isSwitch: false),
+        .init(id: DSParamSnare2Pitch, identifier: "snare2Pitch", name: "Snare 2 Pitch", shortLabel: "Pitch", min: 0, max: 1, defaultValue: 0.50, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamSnare2Level, identifier: "snare2Level", name: "Snare 2 Level", shortLabel: "Level", min: 0, max: 1, defaultValue: 0.78, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamSnare2Color, identifier: "snare2Color", name: "Snare 2 Color (Clap)", shortLabel: "Clap", min: 0, max: 1, defaultValue: 0, unit: .boolean, valueStrings: ["Off", "Clap"], isSwitch: true)
     ]
@@ -171,12 +171,12 @@ public enum DrumSoupParameterCatalog {
     ]
 
     public static let fmSpecs: [DrumSoupParamSpec] = [
-        .init(id: DSParamFMModPitch,     identifier: "fmModPitch",     name: "FM Mod Pitch",     shortLabel: "Mod",     min: 0, max: 1, defaultValue: 0.40, unit: .generic, valueStrings: nil, isSwitch: false),
-        .init(id: DSParamFMAmount,       identifier: "fmAmount",       name: "FM Amount",        shortLabel: "FM Amt",  min: 0, max: 1, defaultValue: 0.45, unit: .generic, valueStrings: nil, isSwitch: false),
-        .init(id: DSParamFMCarrierPitch, identifier: "fmCarrierPitch", name: "FM Carrier Pitch", shortLabel: "Carrier", min: 0, max: 1, defaultValue: 0.35, unit: .generic, valueStrings: nil, isSwitch: false),
-        .init(id: DSParamFMDecay,        identifier: "fmDecay",        name: "FM Decay",         shortLabel: "Decay",   min: 0, max: 1, defaultValue: 0.45, unit: .generic, valueStrings: nil, isSwitch: false),
-        .init(id: DSParamFMFeedback,     identifier: "fmFeedback",     name: "FM Feedback/Grit", shortLabel: "Grit",    min: 0, max: 1, defaultValue: 0.18, unit: .generic, valueStrings: nil, isSwitch: false),
-        .init(id: DSParamFMLevel,        identifier: "fmLevel",        name: "FM Level",         shortLabel: "Level",   min: 0, max: 1, defaultValue: 0.78, unit: .generic, valueStrings: nil, isSwitch: false),
+        .init(id: DSParamFMModPitch,     identifier: "fmModPitch",     name: "FM Mod Pitch",     shortLabel: "Mod Pitch", min: 0, max: 1, defaultValue: 0.40, unit: .generic, valueStrings: nil, isSwitch: false),
+        .init(id: DSParamFMAmount,       identifier: "fmAmount",       name: "FM Amount",        shortLabel: "FM Amt",    min: 0, max: 1, defaultValue: 0.45, unit: .generic, valueStrings: nil, isSwitch: false),
+        .init(id: DSParamFMDecay,        identifier: "fmDecay",        name: "FM Decay",         shortLabel: "Decay",     min: 0, max: 1, defaultValue: 0.45, unit: .generic, valueStrings: nil, isSwitch: false),
+        .init(id: DSParamFMCarrierPitch, identifier: "fmCarrierPitch", name: "FM Carrier Pitch", shortLabel: "Carrier",   min: 0, max: 1, defaultValue: 0.35, unit: .generic, valueStrings: nil, isSwitch: false),
+        .init(id: DSParamFMFeedback,     identifier: "fmFeedback",     name: "FM Feedback/Grit", shortLabel: "Grit",      min: 0, max: 1, defaultValue: 0.00, unit: .generic, valueStrings: nil, isSwitch: false),
+        .init(id: DSParamFMLevel,        identifier: "fmLevel",        name: "FM Level",         shortLabel: "Level",     min: 0, max: 1, defaultValue: 0.78, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamFMColor,        identifier: "fmColor",        name: "FM Color (Pitch Env)", shortLabel: "Pitch Env", min: 0, max: 1, defaultValue: 0, unit: .boolean, valueStrings: ["Off", "Pitch Env"], isSwitch: true)
     ]
 

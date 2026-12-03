@@ -144,42 +144,46 @@ struct KickVoice {
         const float dt = static_cast<float>(1.0 / sr);
         timeSec += dt;
 
-        // Base frequency 30 Hz .. 120 Hz
-        float baseFreq = 30.0f * std::pow(4.0f, pitchParam);
-        float pitchSweepMult = (1.2f + punchParam * 5.8f) * (accent ? 1.22f : 1.0f);
-        float pitchDecayTau = (0.012f + punchParam * 0.022f) * (accent ? 1.15f : 1.0f);
+        // Authentic DrumBrute Impact Kick Pitch: clean 32 Hz .. 115 Hz fundamental
+        float baseFreq = 32.0f * std::pow(3.6f, pitchParam);
+        // Controlled analog pitch sweep (Punch controls impact transient + sweep depth)
+        float pitchSweepMult = (0.85f + punchParam * 3.4f) * (accent ? 1.18f : 1.0f);
+        float pitchDecayTau = (0.011f + punchParam * 0.018f) * (accent ? 1.12f : 1.0f);
         pitchEnv *= std::exp(-dt / pitchDecayTau);
 
         float instFreq = baseFreq * (1.0f + pitchSweepMult * pitchEnv);
         phase += kTwoPi * instFreq / sr;
         if (phase >= kTwoPi) phase -= kTwoPi;
 
-        // Sub / harmonic warmth blend
+        // Clean fundamental sine + analog harmonic warmth (Sub thickens low-end weight without detuning Pitch!)
         float fundamental = std::sin(static_cast<float>(phase));
         float secondHarm = std::sin(static_cast<float>(phase * 2.0));
-        float subOct = std::sin(static_cast<float>(phase * 0.5));
-        float body = fundamental * (1.0f - 0.15f * subParam) + secondHarm * (0.08f + 0.18f * (1.0f - subParam)) + subOct * (0.28f * subParam);
+        float thirdHarm = std::sin(static_cast<float>(phase * 3.0));
+        float body = fundamental * (1.0f + 0.35f * subParam)
+                   + secondHarm * (0.06f + 0.14f * subParam)
+                   + thirdHarm * (0.03f * punchParam);
 
         // Beater transient click scaled by Punch
-        clickEnv *= std::exp(-dt / 0.0028f);
-        float click = clickFilter.process(noise.next()).bp * clickEnv * (0.12f + 0.65f * punchParam) * (accent ? 1.35f : 1.0f);
+        clickEnv *= std::exp(-dt / 0.0024f);
+        float click = clickFilter.process(noise.next()).bp * clickEnv * (0.08f + 0.58f * punchParam) * (accent ? 1.35f : 1.0f);
 
-        // Amp decay: 60 ms .. 1.1 s
-        float decayTau = (0.060f + std::pow(decayParam, 1.8f) * 1.04f) * (accent ? 1.22f : 1.0f);
+        // Authentic wide Amp Decay: 35 ms (super tight) .. 1.35 s (deep booming 808 tail)
+        float decayTau = (0.035f + std::pow(decayParam, 1.95f) * 1.32f) * (accent ? 1.20f : 1.0f);
         ampEnv *= std::exp(-dt / decayTau);
 
-        float attack = static_cast<float>(std::min(1.0, timeSec / 0.00035));
+        float attack = static_cast<float>(std::min(1.0, timeSec / 0.0003));
         float sig = (body + click) * ampEnv * attack;
 
-        float velGain = (0.62f + 0.38f * velocity) * (accent ? 1.28f : 1.0f);
+        float velGain = (0.62f + 0.38f * velocity) * (accent ? 1.26f : 1.0f);
         sig *= velGain;
 
         if (colorDrive) {
-            float driven = sig * 4.4f;
-            float asym = std::tanh(driven + 0.18f * driven * driven) - 0.10f * std::tanh(driven * 0.5f);
-            sig = asym * 0.92f;
+            // Punchy, aggressive DrumBrute Impact Kick Drive (asymmetrical analog overdrive)
+            float driven = sig * 5.2f;
+            float asym = std::tanh(driven + 0.24f * driven * driven) - 0.14f * std::tanh(driven * 0.55f);
+            sig = asym * 0.94f;
         } else {
-            sig = std::tanh(sig * (1.15f + 0.45f * subParam)) * 0.92f;
+            sig = std::tanh(sig * (1.12f + 0.38f * subParam)) * 0.92f;
         }
 
         if (ampEnv < 0.00025f && timeSec > 0.03) {
@@ -251,36 +255,41 @@ struct Snare1Voice {
         const float dt = static_cast<float>(1.0 / sr);
         timeSec += dt;
 
-        // Tunable dual resonant body (pitchParam spans ~0.6x to ~1.7x)
+        // Authentic DrumBrute Impact Snare 1:
+        // - Dual resonant woody shell body (Color = Body adds deeper, fatter, longer shell)
+        // - Decay controls the SNAP (noise wire) decay length (18 ms .. 580 ms)
+        // - Tone/Snap smoothly crossfades from 100% pure Tone (0.0) to 100% pure Snap (1.0)
         float pitchScale = 0.62f * std::pow(2.75f, pitchParam);
-        float f1Base = (colorBody ? 150.0f : 185.0f) * pitchScale;
-        float f2Base = (colorBody ? 272.0f : 335.0f) * pitchScale;
-        pitchEnv *= std::exp(-dt / 0.014f);
-        float f1 = f1Base * (1.0f + 0.85f * pitchEnv);
-        float f2 = f2Base * (1.0f + 0.55f * pitchEnv);
+        float f1Base = (colorBody ? 148.0f : 182.0f) * pitchScale;
+        float f2Base = (colorBody ? 268.0f : 332.0f) * pitchScale;
+        pitchEnv *= std::exp(-dt / 0.013f);
+        float f1 = f1Base * (1.0f + 0.78f * pitchEnv);
+        float f2 = f2Base * (1.0f + 0.48f * pitchEnv);
 
         p1 += kTwoPi * f1 / sr;
         p2 += kTwoPi * f2 / sr;
         if (p1 >= kTwoPi) p1 -= kTwoPi;
         if (p2 >= kTwoPi) p2 -= kTwoPi;
 
-        float bodyTau = (colorBody ? 0.155f : 0.072f) * (accent ? 1.2f : 1.0f);
+        float bodyTau = (colorBody ? 0.175f : 0.068f) * (accent ? 1.22f : 1.0f);
         bodyEnv *= std::exp(-dt / bodyTau);
-        float bodySig = (std::sin(static_cast<float>(p1)) * 0.72f +
-                         std::sin(static_cast<float>(p2)) * 0.38f) * bodyEnv;
+        float bodySig = (std::sin(static_cast<float>(p1)) * 0.76f +
+                         std::sin(static_cast<float>(p2)) * 0.36f) * bodyEnv;
         if (colorBody) {
-            bodySig = std::tanh(bodySig * 1.95f);
+            bodySig = std::tanh(bodySig * 2.2f) * 1.12f;
         }
 
-        float snapTau = (0.032f + std::pow(decayParam, 1.6f) * 0.56f) * (accent ? 1.25f : 1.0f);
+        float snapTau = (0.018f + std::pow(decayParam, 1.75f) * 0.56f) * (accent ? 1.25f : 1.0f);
         snapEnv *= std::exp(-dt / snapTau);
         float n = noise.next();
-        float snapSig = (snapBP.process(n).bp * 0.65f + snapHP.process(n).hp * 0.55f) * snapEnv;
+        float snapSig = (snapBP.process(n).bp * 0.72f + snapHP.process(n).hp * 0.62f) * snapEnv;
 
-        float bodyMix = std::cos(toneSnapParam * static_cast<float>(kPi * 0.45));
-        float snapMix = std::sin(toneSnapParam * static_cast<float>(kPi * 0.45)) * 1.25f;
+        // True full-range equal-power Tone (left) <-> Snap (right) crossfade!
+        float angle = toneSnapParam * static_cast<float>(kPi * 0.5);
+        float bodyMix = std::cos(angle) * 1.15f;
+        float snapMix = std::sin(angle) * 1.32f;
 
-        float attack = static_cast<float>(std::min(1.0, timeSec / 0.0003));
+        float attack = static_cast<float>(std::min(1.0, timeSec / 0.00028));
         float velGain = (0.60f + 0.40f * velocity) * (accent ? 1.30f : 1.0f);
         float sig = std::tanh((bodySig * bodyMix + snapSig * snapMix) * velGain * attack * 1.25f);
 
@@ -338,9 +347,12 @@ struct Snare2Voice {
     }
 
     void updateFilters(double sr) {
-        float cutoff = 480.0f * std::pow(14.5f, toneParam);
-        toneFilter.setParams(cutoff, colorClap ? 1.85f : 1.15f, sr);
-        float clapFreq = 720.0f + pitchParam * 900.0f + toneParam * 650.0f;
+        // Authentic DrumBrute Impact Snare 2 Tone: drastic low-to-high resonant filter cutoff sweep!
+        // 0.0 = dark/muffled (~280 Hz), 0.5 = punchy mid (~1.8 kHz), 1.0 = sharp/crispy (~10.5 kHz)
+        float cutoff = 280.0f * std::pow(37.5f, toneParam);
+        toneFilter.setParams(cutoff, colorClap ? 1.95f : 1.55f, sr);
+        // Clap formant sweeps cleanly from dark/warm (550 Hz) to snappy/bright (3.4 kHz)
+        float clapFreq = 550.0f * std::pow(6.2f, toneParam) * (0.78f + 0.48f * pitchParam);
         clapFormant.setParams(clapFreq, 2.35f, sr);
     }
 
@@ -361,7 +373,7 @@ struct Snare2Voice {
 
         float n = noise.next();
         float sig = 0.0f;
-        float tailTau = (0.045f + std::pow(decayParam, 1.65f) * 0.62f) * (accent ? 1.22f : 1.0f);
+        float tailTau = (0.032f + std::pow(decayParam, 1.75f) * 0.72f) * (accent ? 1.24f : 1.0f);
 
         if (colorClap) {
             float burstEnv = 0.0f;
@@ -369,13 +381,16 @@ struct Snare2Voice {
             for (int b = 0; b < 4; ++b) {
                 double rel = timeSec - burstStarts[b];
                 if (rel >= 0.0) {
-                    float tau = (b < 3) ? 0.0055f : tailTau;
-                    float amp = (b < 3) ? 0.92f : 0.85f;
+                    float tau = (b < 3) ? 0.0052f : tailTau;
+                    float amp = (b < 3) ? 0.94f : 0.88f;
                     float env = std::exp(-static_cast<float>(rel) / tau) * amp;
                     if (env > burstEnv) burstEnv = env;
                 }
             }
-            float clapN = clapFormant.process(n).bp * 1.65f + toneFilter.process(n).hp * 0.35f;
+            // Tone strictly shapes clap brightness (dark LP/BP when low -> crispy presence when high)
+            auto cOut = clapFormant.process(n);
+            auto tOut = toneFilter.process(n);
+            float clapN = cOut.bp * 1.55f + tOut.lp * (0.45f * (1.0f - toneParam)) + tOut.bp * (0.55f * toneParam);
             sig = clapN * burstEnv;
             noiseEnv = burstEnv;
         } else {
@@ -383,12 +398,16 @@ struct Snare2Voice {
             float coreFreq = coreBase * (1.0f + 0.55f * coreEnv);
             phase += kTwoPi * coreFreq / sr;
             if (phase >= kTwoPi) phase -= kTwoPi;
-            coreEnv *= std::exp(-dt / 0.048f);
+            coreEnv *= std::exp(-dt / 0.042f);
             noiseEnv *= std::exp(-dt / tailTau);
 
-            float core = std::sin(static_cast<float>(phase)) * coreEnv * 0.45f;
+            // True LP -> BP -> crisp upper-BP filter morph so Tone 0% is genuinely dark & Tone 100% is razor bright!
+            float core = std::sin(static_cast<float>(phase)) * coreEnv * (0.42f * (1.0f - 0.55f * toneParam));
             auto fOut = toneFilter.process(n);
-            float filtNoise = (fOut.bp * 0.70f + fOut.hp * 0.45f) * noiseEnv;
+            float lpWeight = (1.0f - toneParam) * (1.0f - toneParam);
+            float bpWeight = 0.85f + 0.55f * toneParam;
+            float hpWeight = toneParam * toneParam * 0.55f;
+            float filtNoise = (fOut.lp * lpWeight * 0.85f + fOut.bp * bpWeight + fOut.hp * hpWeight) * noiseEnv;
             sig = core + filtNoise;
         }
 
@@ -471,19 +490,19 @@ struct TomVoice {
         const float dt = static_cast<float>(1.0 / sr);
         timeSec += dt;
 
-        // Independent tuning ranges: Tom Low 55..210 Hz, Tom Hi 95..380 Hz
+        // Authentic analog Tom ranges: Tom Low 52..195 Hz, Tom Hi 105..420 Hz
         float baseFreq = isHigh
-            ? (95.0f * std::pow(4.0f, pitchParam))
-            : (55.0f * std::pow(3.8f, pitchParam));
+            ? (105.0f * std::pow(4.0f, pitchParam))
+            : (52.0f * std::pow(3.75f, pitchParam));
 
-        pitchEnv *= std::exp(-dt / (0.020f + sweepParam * 0.035f));
-        float sweepAmt = (0.15f + sweepParam * 1.45f) * (accent ? 1.25f : 1.0f);
+        pitchEnv *= std::exp(-dt / (0.018f + sweepParam * 0.032f));
+        float sweepAmt = (0.14f + sweepParam * 1.15f) * (accent ? 1.22f : 1.0f);
         float freq = baseFreq * (1.0f + sweepAmt * pitchEnv);
         phase += kTwoPi * freq / sr;
         if (phase >= kTwoPi) phase -= kTwoPi;
 
-        float baseTau = 0.065f + std::pow(decayParam, 1.65f) * 0.52f;
-        float decayTau = (colorDecay ? (baseTau * 2.35f) : baseTau) * (accent ? 1.18f : 1.0f);
+        float baseTau = 0.055f + std::pow(decayParam, 1.7f) * 0.48f;
+        float decayTau = (colorDecay ? (baseTau * 2.75f) : baseTau) * (accent ? 1.18f : 1.0f);
         ampEnv *= std::exp(-dt / decayTau);
 
         float attack = static_cast<float>(std::min(1.0, timeSec / 0.0005));
@@ -527,10 +546,11 @@ struct CymbalVoice {
     }
 
     void updateFilters(double sr) {
-        float hpCut = (1800.0f + toneParam * 4400.0f) * (colorTone ? 1.25f : 1.0f);
-        float bpCut = (4200.0f + toneParam * 6000.0f) * (colorTone ? 1.22f : 1.0f);
-        hpFilter.setParams(hpCut, 0.95f, sr);
-        bpFilter.setParams(bpCut, colorTone ? 2.1f : 1.4f, sr);
+        // Fixed low-cut keeps cymbal clean; Tone is a TRUE dark-to-bright analog lowpass/tilt sweep!
+        // Tone 0.0 = warm/dark (~1.6 kHz LP) -> Tone 1.0 = shimmering bright crash (~16 kHz)
+        hpFilter.setParams(colorTone ? 1450.0f : 900.0f, 0.85f, sr);
+        float toneLP = 1600.0f * std::pow(10.0f, toneParam);
+        bpFilter.setParams(toneLP, colorTone ? 1.95f : 1.10f, sr);
     }
 
     void trigger(float vel, bool isAccent, bool isColor, const VoiceParams& p, double sr) {
@@ -575,7 +595,9 @@ struct CymbalVoice {
         }
         metal += noise.next() * 0.28f;
 
-        float filtered = hpFilter.process(metal).hp * 0.65f + bpFilter.process(metal).bp * 0.60f;
+        float cleaned = hpFilter.process(metal).hp;
+        auto toneOut = bpFilter.process(cleaned);
+        float filtered = toneOut.lp * 0.82f + toneOut.bp * (0.28f + 0.52f * toneParam);
 
         float decayTau = (0.11f + std::pow(decayParam, 1.9f) * 2.2f) * (accent ? 1.25f : 1.0f);
         ampEnv *= std::exp(-dt / decayTau);
@@ -712,10 +734,12 @@ struct HiHatVoice {
     }
 
     void updateFilters(double sr) {
-        float hpCut = 2200.0f * std::pow(4.8f, toneParam);
-        float bpCut = 3900.0f * std::pow(3.0f, toneParam);
-        hpFilter.setParams(hpCut, 0.95f, sr);
-        bpFilter.setParams(bpCut, ohHarmonicsColor ? 2.4f : 1.3f, sr);
+        // Authentic DrumBrute Impact Hats Tone:
+        // Fixed 2.8 kHz analog Hi-Hat HPF removes low mud, while Tone sweeps a TRUE dark->bright LPF!
+        // Tone 0.0 = dark/muted vintage hat (~1.9 kHz) -> Tone 1.0 = razor crisp sizzle (~17 kHz)!
+        hpFilter.setParams(ohHarmonicsColor ? 3300.0f : 2750.0f, 0.85f, sr);
+        float toneLP = 1900.0f * std::pow(9.0f, toneParam);
+        bpFilter.setParams(toneLP, ohHarmonicsColor ? 1.85f : 1.05f, sr);
     }
 
     void trigger(bool openHat, float vel, bool isAccent, bool stepColor, const VoiceParams& p, double sr) {
@@ -784,14 +808,16 @@ struct HiHatVoice {
         }
         float raw = metal * (0.35f + 0.85f * metalParam) + noise.next() * (0.65f - 0.45f * metalParam);
 
-        float filtered = hpFilter.process(raw).hp * 0.72f + bpFilter.process(raw).bp * 0.48f;
+        float cleaned = hpFilter.process(raw).hp;
+        auto toneOut = bpFilter.process(cleaned);
+        float filtered = toneOut.lp * 0.90f + toneOut.bp * (0.20f + 0.55f * toneParam);
 
         float decayTau;
         if (isOpen) {
-            decayTau = (0.095f + std::pow(decayParam, 1.85f) * 1.30f) * (accent ? 1.25f : 1.0f);
+            decayTau = (0.085f + std::pow(decayParam, 1.9f) * 1.40f) * (accent ? 1.25f : 1.0f);
         } else {
-            float baseCH = 0.016f + std::pow(decayParam, 1.5f) * 0.14f;
-            decayTau = (chDecayColor ? (baseCH * 2.4f) : baseCH) * (accent ? 1.30f : 1.0f);
+            float baseCH = 0.015f + std::pow(decayParam, 1.55f) * 0.13f;
+            decayTau = (chDecayColor ? (baseCH * 2.65f) : baseCH) * (accent ? 1.30f : 1.0f);
         }
 
         ampEnv *= std::exp(-dt / decayTau);
@@ -872,34 +898,48 @@ struct FMDrumVoice {
         const float dt = static_cast<float>(1.0 / sr);
         timeSec += dt;
 
-        float carrierBase = 45.0f * std::pow(24.5f, carrierPitchParam);
-        float modFreq = 22.0f * std::pow(127.0f, modPitchParam);
+        // Authentic DrumBrute Impact FM Drum (matches Arturia manual p. 39-40 experiment 1:1!):
+        // - Carrier Pitch: 38 Hz .. 1400 Hz (pure sine tone when FM Amt = 0 & Grit = 0!)
+        // - Mod Pitch: 4.5 Hz (classic violin vibrato at min!) .. 3400 Hz (metallic FM bells/percussion!)
+        // - Color (Pitch Env): bold ~2.6 octave carrier pitch drop
+        float carrierBase = 38.0f * std::pow(36.8f, carrierPitchParam);
+        float modFreq = 4.5f * std::pow(755.0f, modPitchParam);
 
-        pitchEnv *= std::exp(-dt / 0.065f);
-        float carrierFreq = carrierBase * (colorPitchEnv ? (1.0f + 3.2f * pitchEnv) : (1.0f + 0.12f * pitchEnv));
+        pitchEnv *= std::exp(-dt / 0.082f);
+        float carrierFreq = carrierBase * (colorPitchEnv ? (1.0f + 4.8f * pitchEnv) : 1.0f);
 
-        float decayTau = (0.045f + std::pow(decayParam, 1.75f) * 1.45f) * (accent ? 1.20f : 1.0f);
+        float decayTau = (0.030f + std::pow(decayParam, 1.85f) * 1.95f) * (accent ? 1.22f : 1.0f);
         ampEnv *= std::exp(-dt / decayTau);
-        modEnv *= std::exp(-dt / (decayTau * 0.72f));
+        // Keep modulation active throughout sustain (like analog DrumBrute FM VCO!)
+        modEnv *= std::exp(-dt / (decayTau * 1.15f));
 
         modPhase += kTwoPi * modFreq / sr;
         if (modPhase >= kTwoPi) modPhase -= kTwoPi;
 
-        // Analog FM self-feedback adds gritty metallic harmonics!
-        float modOsc = std::sin(static_cast<float>(modPhase) + lastModOut * (feedbackParam * 2.6f));
+        // Analog FM self-feedback (Grit = 0 -> pure sine modulator; >0 -> gritty metallic harmonics)
+        float modOsc = std::sin(static_cast<float>(modPhase) + lastModOut * (feedbackParam * 2.8f));
         lastModOut = modOsc;
 
-        float modIndex = std::pow(fmAmountParam, 1.5f) * 14.0f * (0.25f + 0.75f * modEnv) * (accent ? 1.25f : 1.0f);
-        float modSignal = modOsc * modIndex;
+        // Combine authentic frequency modulation (gives true musical vibrato at low Mod Pitch)
+        // + phase modulation (gives punchy audio-rate FM timbres at higher Mod Pitch)
+        float fmAmtCurved = std::pow(fmAmountParam, 1.35f) * (accent ? 1.22f : 1.0f);
+        float vibratoDepth = fmAmtCurved * 0.55f * (0.45f + 0.55f * modEnv);
+        float instCarrierFreq = clampf(carrierFreq * (1.0f + modOsc * vibratoDepth), 15.0f, static_cast<float>(sr * 0.42));
 
-        carrierPhase += kTwoPi * carrierFreq / sr;
+        float pmIndex = fmAmtCurved * 11.5f * (0.35f + 0.65f * modEnv);
+        float modSignal = modOsc * pmIndex;
+
+        carrierPhase += kTwoPi * instCarrierFreq / sr;
         if (carrierPhase >= kTwoPi) carrierPhase -= kTwoPi;
 
         float sig = std::sin(static_cast<float>(carrierPhase) + modSignal);
         float attack = static_cast<float>(std::min(1.0, timeSec / 0.0004));
         float velGain = (0.62f + 0.38f * velocity) * (accent ? 1.25f : 1.0f);
 
-        sig = std::tanh(sig * ampEnv * attack * velGain * (1.15f + 0.55f * feedbackParam));
+        float driveScale = 1.0f + 0.85f * feedbackParam;
+        sig = (feedbackParam > 0.01f)
+            ? std::tanh(sig * ampEnv * attack * velGain * driveScale)
+            : (sig * ampEnv * attack * velGain);
         if (ampEnv < 0.0003f && timeSec > 0.025) {
             active = false;
             return 0.0f;

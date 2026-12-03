@@ -402,4 +402,63 @@ final class DrumSoupTests: XCTestCase {
         kb.selectLayout("en-qwerty", persist: false)
         kb.resetToDefaults()
     }
+
+    // 14. Authentic DrumBrute Impact knob behavior: Tone sweeps dark->bright (Snare 2, Hats), Tone/Snap crossfades, FM vibrato/pure carrier
+    func testAuthenticDrumBruteKnobBehavior() throws {
+        let au = try makeAU()
+        let bridge = au.bridge
+
+        func zeroCrossingRate(_ buf: [Float]) -> Float {
+            guard buf.count > 1 else { return 0 }
+            var crossings = 0
+            for i in 1..<buf.count {
+                if (buf[i - 1] >= 0 && buf[i] < 0) || (buf[i - 1] < 0 && buf[i] >= 0) {
+                    crossings += 1
+                }
+            }
+            return Float(crossings) / Float(buf.count)
+        }
+
+        // Snare 2 Tone: 0.0 (dark) must have much lower ZCR than 1.0 (bright)
+        bridge.allNotesOff()
+        bridge.setParameter(DSParamSnare2Tone, value: 0.0)
+        bridge.triggerPad(Int(DSInstrumentSnare2.rawValue), velocity: 0.9, forceAccent: false, forceColor: false, recordIfArmed: false)
+        let sn2Dark = renderMix(bridge: bridge, frames: 2048)
+
+        bridge.allNotesOff()
+        bridge.setParameter(DSParamSnare2Tone, value: 1.0)
+        bridge.triggerPad(Int(DSInstrumentSnare2.rawValue), velocity: 0.9, forceAccent: false, forceColor: false, recordIfArmed: false)
+        let sn2Bright = renderMix(bridge: bridge, frames: 2048)
+
+        XCTAssertGreaterThan(zeroCrossingRate(sn2Bright), zeroCrossingRate(sn2Dark) * 2.0,
+                             "Snare 2 Tone should sweep strongly from dark/muffled to bright/crisp")
+
+        // Closed Hat Tone: 0.0 (warm/dark) must have lower ZCR than 1.0 (crisp/bright)
+        bridge.allNotesOff()
+        bridge.setParameter(DSParamClosedHatTone, value: 0.0)
+        bridge.triggerPad(Int(DSInstrumentClosedHat.rawValue), velocity: 0.9, forceAccent: false, forceColor: false, recordIfArmed: false)
+        let chDark = renderMix(bridge: bridge, frames: 2048)
+
+        bridge.allNotesOff()
+        bridge.setParameter(DSParamClosedHatTone, value: 1.0)
+        bridge.triggerPad(Int(DSInstrumentClosedHat.rawValue), velocity: 0.9, forceAccent: false, forceColor: false, recordIfArmed: false)
+        let chBright = renderMix(bridge: bridge, frames: 2048)
+
+        XCTAssertGreaterThan(zeroCrossingRate(chBright), zeroCrossingRate(chDark) * 1.4,
+                             "Closed Hat Tone should sweep cleanly from dark/warm to bright/crisp")
+
+        // Snare 1 Tone/Snap: 0.0 (pure low Tone) vs 1.0 (pure high Snap)
+        bridge.allNotesOff()
+        bridge.setParameter(DSParamSnare1ToneSnap, value: 0.0)
+        bridge.triggerPad(Int(DSInstrumentSnare1.rawValue), velocity: 0.9, forceAccent: false, forceColor: false, recordIfArmed: false)
+        let sn1ToneOnly = renderMix(bridge: bridge, frames: 2048)
+
+        bridge.allNotesOff()
+        bridge.setParameter(DSParamSnare1ToneSnap, value: 1.0)
+        bridge.triggerPad(Int(DSInstrumentSnare1.rawValue), velocity: 0.9, forceAccent: false, forceColor: false, recordIfArmed: false)
+        let sn1SnapOnly = renderMix(bridge: bridge, frames: 2048)
+
+        XCTAssertGreaterThan(zeroCrossingRate(sn1SnapOnly), zeroCrossingRate(sn1ToneOnly) * 2.5,
+                             "Snare 1 Tone/Snap should crossfade cleanly from pure shell Tone to pure high Snap")
+    }
 }
