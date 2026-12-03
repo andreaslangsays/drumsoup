@@ -15,10 +15,12 @@ if [ -d "${APP_PATH}" ]; then
         sudo -u "${CONSOLE_USER}" "${LSREGISTER}" -f -R -trusted "${APP_PATH}" >/dev/null 2>&1 || true
         if [ -d "${AU_PATH}" ]; then
             sudo -u "${CONSOLE_USER}" /usr/bin/pluginkit -a "${AU_PATH}" >/dev/null 2>&1 || true
+            sudo -u "${CONSOLE_USER}" /usr/bin/pluginkit -e use -i com.drumsoup.app.DrumSoupAU >/dev/null 2>&1 || true
         fi
     else
         if [ -d "${AU_PATH}" ]; then
             /usr/bin/pluginkit -a "${AU_PATH}" >/dev/null 2>&1 || true
+            /usr/bin/pluginkit -e use -i com.drumsoup.app.DrumSoupAU >/dev/null 2>&1 || true
         fi
     fi
 fi
