@@ -44,7 +44,7 @@ public final class StandaloneAudioHost: ObservableObject {
             let hwFormat = engine.outputNode.outputFormat(forBus: 0)
             let sampleRate = hwFormat.sampleRate > 0 ? hwFormat.sampleRate : 44100.0
             guard let stereoFormat = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2) else {
-                self.audioError = "Konnte Stereo-Audioformat nicht erzeugen"
+                self.audioError = LocalizationManager.shared.t("app.errorAudioFormat")
                 return
             }
 
@@ -69,7 +69,7 @@ public final class StandaloneAudioHost: ObservableObject {
 
             setupCoreMIDI(bridge: drumAU.bridge)
         } catch {
-            self.audioError = "Audio-Engine konnte nicht gestartet werden: \(error.localizedDescription)"
+            self.audioError = LocalizationManager.shared.t("app.errorAudioEngine", error.localizedDescription)
         }
     }
 

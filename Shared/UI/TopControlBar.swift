@@ -3,6 +3,7 @@ import SwiftUI
 public struct TopControlBar: View {
     @ObservedObject public var store: DrumSoupStore
     @ObservedObject public var keyboard: DrumSoupKeyboardController
+    @ObservedObject private var l10n = LocalizationManager.shared
 
     public var body: some View {
         let distOn = store.value(for: DSParamMasterDistortionOn) >= 0.5
@@ -130,7 +131,7 @@ public struct TopControlBar: View {
                     ) {
                         store.settingsSnapshot.syncMode = (store.settingsSnapshot.syncMode == DSSyncInternal) ? DSSyncHost : DSSyncInternal
                         store.bridge.applyDeviceSettings(store.settingsSnapshot)
-                        store.statusBanner = store.settingsSnapshot.syncMode == DSSyncHost ? "Sync: DAW Host Clock" : "Sync: Interne Clock"
+                        store.statusBanner = l10n.t(store.settingsSnapshot.syncMode == DSSyncHost ? "status.syncHost" : "status.syncInternal")
                     }
                 }
             }
@@ -189,7 +190,7 @@ public struct TopControlBar: View {
                     height: 24
                 ) {
                     store.saveHeld.toggle()
-                    store.statusBanner = store.saveHeld ? "Save aktiv — Ptrn, Bank oder Song drücken" : "Save abgebrochen"
+                    store.statusBanner = l10n.t(store.saveHeld ? "status.saveActive" : "status.saveCancelled")
                 }
             }
 
@@ -296,7 +297,7 @@ public struct TopControlBar: View {
                         height: 23
                     ) {
                         store.lastStepHeld.toggle()
-                        store.statusBanner = store.lastStepHeld ? "Last Step aktiv — Step-Taster drücken" : "Last Step beendet"
+                        store.statusBanner = l10n.t(store.lastStepHeld ? "status.lastStepActive" : "status.lastStepEnded")
                     }
                 }
             }

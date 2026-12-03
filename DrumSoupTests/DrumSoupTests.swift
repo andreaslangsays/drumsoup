@@ -203,6 +203,7 @@ final class DrumSoupTests: XCTestCase {
     @MainActor
     func testGermanQWERTZKeyMapAndKeyLearn() {
         let kb = DrumSoupKeyboardController()
+        kb.selectLayout("de-qwertz", persist: false)
         kb.resetToDefaults()
 
         XCTAssertEqual(kb.keyLabel(for: .padKick), "A")
@@ -338,5 +339,67 @@ final class DrumSoupTests: XCTestCase {
         XCTAssertLessThan(rms(sn2), 0.001, "Classic Mode: Bus 3 (Snare 2 Out) should be silent")
         XCTAssertLessThan(rms(tomH), 0.001, "Classic Mode: Bus 4 (Tom Hi Out) should be silent")
         XCTAssertGreaterThan(rms(mixL), 0.03, "Classic Mode: Tom Hi should remain in Main Mix Bus 0")
+    }
+
+    // 12. Multilingual JSON Localization (DE & EN completeness + live switching)
+    @MainActor
+    func testLocalizationDEAndENCompleteness() {
+        let l10n = LocalizationManager.shared
+        let originalChoice = l10n.selectedLanguageCode
+        defer { l10n.selectedLanguageCode = originalChoice }
+
+        l10n.reloadLocales()
+        let codes = Set(l10n.availableLocales.map(\.code))
+        XCTAssertTrue(codes.contains("de"), "Bundled German locale (de.json) must be discovered")
+        XCTAssertTrue(codes.contains("en"), "Bundled English locale (en.json) must be discovered")
+
+        let deKeys = l10n.allKeys(forLocale: "de")
+        let enKeys = l10n.allKeys(forLocale: "en")
+        XCTAssertGreaterThan(deKeys.count, 150, "German locale should contain full UI catalog")
+        XCTAssertEqual(deKeys, enKeys, "DE and EN locale catalogs must have identical translation keys (missing DE: \(enKeys.subtracting(deKeys)), missing EN: \(deKeys.subtracting(enKeys)))")
+
+        l10n.selectedLanguageCode = "de"
+        XCTAssertEqual(l10n.activeLocaleCode, "de")
+        XCTAssertEqual(l10n.t("settings.done"), "Fertig")
+
+        l10n.selectedLanguageCode = "en"
+        XCTAssertEqual(l10n.activeLocaleCode, "en")
+        XCTAssertEqual(l10n.t("settings.done"), "Done")
+    }
+
+    // 13. International Keyboard Layout Switching (DE-QWERTZ <-> EN-QWERTY) & isolated per-layout Key-Learn
+    @MainActor
+    func testKeyboardLayoutSwitchingDEAndEN() {
+        let kb = DrumSoupKeyboardController()
+        let layoutIDs = Set(kb.availableLayouts.map(\.id))
+        XCTAssertTrue(layoutIDs.contains("de-qwertz"), "de-qwertz.json must be discovered")
+        XCTAssertTrue(layoutIDs.contains("en-qwerty"), "en-qwerty.json must be discovered")
+
+        // Switch to English QWERTY and verify layout-specific keys
+        kb.selectLayout("en-qwerty", persist: false)
+        kb.resetToDefaults()
+        XCTAssertEqual(kb.activeLayoutShortCode, "EN")
+        XCTAssertEqual(kb.keyLabel(for: .padFM), ";")
+        XCTAssertEqual(kb.keyLabel(for: .togglePLock), "'")
+        XCTAssertEqual(kb.keyLabel(for: .holdLastStep), "[")
+        XCTAssertEqual(kb.keyLabel(for: .modeStep), "Z")
+        XCTAssertEqual(kb.keyLabel(for: .toggleRollerLooper), "Y")
+        XCTAssertEqual(kb.keyLabel(for: .toggleDistortion), "/")
+
+        // Customize a key in EN-QWERTY and verify DE-QWERTZ stays unaffected
+        kb.assign(token: KeyToken("p"), to: .padKick)
+        XCTAssertEqual(kb.keyLabel(for: .padKick), "P")
+
+        kb.selectLayout("de-qwertz", persist: false)
+        kb.resetToDefaults()
+        XCTAssertEqual(kb.activeLayoutShortCode, "DE")
+        XCTAssertEqual(kb.keyLabel(for: .padKick), "A")
+        XCTAssertEqual(kb.keyLabel(for: .padFM), "Ö")
+        XCTAssertEqual(kb.keyLabel(for: .modeStep), "Y")
+        XCTAssertEqual(kb.keyLabel(for: .toggleRollerLooper), "Z")
+
+        // Clean up EN-QWERTY override
+        kb.selectLayout("en-qwerty", persist: false)
+        kb.resetToDefaults()
     }
 }

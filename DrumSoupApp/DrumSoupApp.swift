@@ -3,9 +3,10 @@ import SwiftUI
 @main
 struct DrumSoupApp: App {
     @StateObject private var host = StandaloneAudioHost()
+    @ObservedObject private var l10n = LocalizationManager.shared
 
     var body: some Scene {
-        WindowGroup("DrumSoup Impact — Analog Drum Synthesizer") {
+        WindowGroup(l10n.t("app.windowTitle")) {
             Group {
                 if let store = host.store {
                     DrumSoupMainView(store: store)
@@ -22,7 +23,7 @@ struct DrumSoupApp: App {
                 } else {
                     VStack(spacing: 10) {
                         ProgressView()
-                        Text("Starte DrumSoup Analog-Engine…")
+                        Text(l10n.t("app.startingEngine"))
                             .foregroundColor(DSTheme.textSecondary)
                     }
                     .frame(width: 520, height: 240)

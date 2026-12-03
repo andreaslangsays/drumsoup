@@ -12,9 +12,14 @@ public enum DrumSoupMode: String, CaseIterable, Equatable {
 }
 
 public enum KeyboardFocusZone: String, CaseIterable, Equatable {
-    case soundKnobs = "Sound-Regler"
-    case stepBar = "Steps 1–16"
-    case globalGroove = "Global & Output"
+    case soundKnobs = "focus.soundKnobs"
+    case stepBar = "focus.stepBar"
+    case globalGroove = "focus.globalGroove"
+
+    @MainActor
+    public func localizedName(_ l10n: LocalizationManager = .shared) -> String {
+        l10n.t(rawValue)
+    }
 }
 
 public enum CopyEraseSubMode: Equatable {
@@ -77,7 +82,7 @@ public final class DrumSoupStore: ObservableObject {
     @Published public var focusedKnobIndex: Int = 0
     @Published public var focusedStepIndex: Int = 0
     @Published public var keyboardCaptureEnabled: Bool = true
-    @Published public var statusBanner: String = "Bereit — Leertaste: Play · A–Ö: Pads · Tab: Fokus · Ä: P-Lock"
+    @Published public var statusBanner: String = ""
 
     // Current-Track Swing/Random UI toggles
     @Published public var swingCurrentTrackMode: Bool = false
@@ -136,6 +141,8 @@ public final class DrumSoupStore: ObservableObject {
 
         self.refreshSnapshots()
         self.startTelemetryTimer()
+        let l10n = LocalizationManager.shared
+        self.statusBanner = l10n.t("footer.ready", "A", l10n.activeLocaleCode == "de" ? "Ö" : ";", l10n.activeLocaleCode == "de" ? "Ä" : "'")
     }
 
     deinit {
@@ -300,7 +307,7 @@ public final class DrumSoupStore: ObservableObject {
             bridge.setStepPLockParam(pid, value: clamped, forTrack: track, step: stepIdx)
             refreshSnapshots()
             showDisplayText("P-L \(Int(round(clamped * 100)))")
-            statusBanner = "P-Lock: \(spec?.name ?? "Param") auf \(DrumSoupParameterCatalog.instrumentNames[track]) Step \(stepIdx + 1)"
+            statusBanner = LocalizationManager.shared.t("status.plockSet", spec?.name ?? "Param", DrumSoupParameterCatalog.instrumentNames[track], stepIdx + 1)
             return
         }
 
@@ -321,7 +328,7 @@ public final class DrumSoupStore: ObservableObject {
         if let stepIdx = activePLockStepIndex, isPLocked(pid) {
             bridge.removeStepPLockParam(pid, forTrack: Int(selectedTrack.rawValue), step: stepIdx)
             refreshSnapshots()
-            statusBanner = "P-Lock entfernt auf Step \(stepIdx + 1)"
+            statusBanner = LocalizationManager.shared.t("status.plockRemoved", stepIdx + 1)
             return
         }
         let def = DrumSoupEngineBridge.defaultValue(forParameter: pid)
@@ -335,11 +342,12 @@ public final class DrumSoupStore: ObservableObject {
     // MARK: - Transport & Tap Tempo
 
     public func togglePlayPause() {
+        let l10n = LocalizationManager.shared
         if isPlaying {
             bridge.setPlaying(false)
             isPlaying = false
             telemetry.isPlaying = false
-            statusBanner = "Pausiert"
+            statusBanner = l10n.t("status.paused")
         } else {
             if settingsSnapshot.syncMode == DSSyncHost && isRunningStandalone {
                 settingsSnapshot.syncMode = DSSyncInternal
@@ -348,7 +356,7 @@ public final class DrumSoupStore: ObservableObject {
             bridge.setPlaying(true)
             isPlaying = true
             telemetry.isPlaying = true
-            statusBanner = "Wiedergabe läuft (Bank \(bankLetter(activeBank)) · Pattern \(activePattern + 1))"
+            statusBanner = l10n.t("status.playing", bankLetter(activeBank), activePattern + 1)
         }
     }
 
@@ -364,7 +372,7 @@ public final class DrumSoupStore: ObservableObject {
             bridge.allNotesOff()
             lastStopTimes.removeAll()
             showDisplayText("OFF")
-            statusBanner = "All Notes Off ausgelöst"
+            statusBanner = LocalizationManager.shared.t("status.allNotesOff")
         }
         bridge.stop()
         isPlaying = false
@@ -374,11 +382,12 @@ public final class DrumSoupStore: ObservableObject {
     }
 
     public func pressRecord() {
+        let l10n = LocalizationManager.shared
         if shiftHeld {
             settingsSnapshot.unquantizedRecord.toggle()
             bridge.applyDeviceSettings(settingsSnapshot)
             showDisplayText(settingsSnapshot.unquantizedRecord ? "UNQ" : "QNT")
-            statusBanner = settingsSnapshot.unquantizedRecord ? "Unquantisierte Aufnahme AN" : "Quantisierte Aufnahme AN"
+            statusBanner = l10n.t(settingsSnapshot.unquantizedRecord ? "status.unquantOn" : "status.quantOn")
             return
         }
         if mode == .song {
@@ -386,16 +395,16 @@ public final class DrumSoupStore: ObservableObject {
             if songRecording {
                 bridge.eraseSong(activeSong)
                 currentSongEntries = []
-                statusBanner = "Song \(activeSong + 1) Aufnahme: Patterns in gewünschter Reihenfolge anklicken"
+                statusBanner = l10n.t("status.songRecStart", activeSong + 1)
             } else {
-                statusBanner = "Song \(activeSong + 1) Aufnahme beendet (\(currentSongEntries.count) Patterns)"
+                statusBanner = l10n.t("status.songRecStop", activeSong + 1, currentSongEntries.count)
             }
             return
         }
         let next = !isRecording
         bridge.setRecording(next)
         isRecording = next
-        statusBanner = next ? "Aufnahme scharf — Pads spielen oder Steps setzen" : "Aufnahme gestoppt"
+        statusBanner = l10n.t(next ? "status.recArmed" : "status.recStopped")
     }
 
     public func tapTempo() {
@@ -436,13 +445,14 @@ public final class DrumSoupStore: ObservableObject {
             }
         }
         if !silent {
-            statusBanner = "Spur gewählt: \(DrumSoupParameterCatalog.instrumentNames[Int(inst.rawValue)])"
+            statusBanner = LocalizationManager.shared.t("status.trackSelected", DrumSoupParameterCatalog.instrumentNames[Int(inst.rawValue)])
         }
     }
 
     public func handlePadPress(_ inst: DrumSoupInstrumentID, velocity: Float = 0.85,
                                forceAccent: Bool = false, forceColor: Bool = false,
                                silentSelect: Bool = false) {
+        let l10n = LocalizationManager.shared
         let idx = Int(inst.rawValue)
 
         switch copyEraseMode {
@@ -450,17 +460,17 @@ public final class DrumSoupStore: ObservableObject {
             bridge.eraseTrack(idx)
             copyEraseMode = .none
             refreshSnapshots()
-            statusBanner = "Spur gelöscht: \(DrumSoupParameterCatalog.instrumentNames[idx])"
+            statusBanner = l10n.t("status.trackErased", DrumSoupParameterCatalog.instrumentNames[idx])
             return
         case .copySelectSource:
             copyEraseMode = .copyTrackSelectDest(srcBank: activeBank, srcPattern: activePattern, srcTrack: idx)
-            statusBanner = "Kopiere \(DrumSoupParameterCatalog.instrumentNames[idx]) — Ziel-Pad drücken"
+            statusBanner = l10n.t("status.copyTrackSource", DrumSoupParameterCatalog.instrumentNames[idx])
             return
         case .copyTrackSelectDest(let sb, let sp, let st):
             bridge.copyTrack(fromBank: sb, pattern: sp, track: st, toBank: activeBank, pattern: activePattern, track: idx)
             copyEraseMode = .none
             refreshSnapshots()
-            statusBanner = "Spur kopiert auf \(DrumSoupParameterCatalog.instrumentNames[idx])"
+            statusBanner = l10n.t("status.copyTrackDone", DrumSoupParameterCatalog.instrumentNames[idx])
             return
         default:
             break
@@ -480,7 +490,7 @@ public final class DrumSoupStore: ObservableObject {
         if isColorModeActive {
             if let colorPID = colorParamID(for: inst) {
                 toggleSwitchParameter(colorPID, allowPLock: false)
-                statusBanner = "Color für \(DrumSoupParameterCatalog.instrumentNames[idx]) umgeschaltet"
+                statusBanner = l10n.t("status.colorToggled", DrumSoupParameterCatalog.instrumentNames[idx])
             }
             return
         }
@@ -526,6 +536,7 @@ public final class DrumSoupStore: ObservableObject {
 
     public func handleStepButton(_ index0To15: Int) {
         guard index0To15 >= 0 && index0To15 < 16 else { return }
+        let l10n = LocalizationManager.shared
         let absStep = currentStepGroup * 16 + index0To15
 
         if shiftHeld {
@@ -539,23 +550,23 @@ public final class DrumSoupStore: ObservableObject {
                 toggleSwitchParameter(DSParamTouchStripMode, allowPLock: false)
                 let roller = value(for: DSParamTouchStripMode) >= 0.5
                 showDisplayText(roller ? "ROL" : "LOP")
-                statusBanner = roller ? "Touch-Strip: Roller-Modus" : "Touch-Strip: Looper-Modus"
+                statusBanner = l10n.t(roller ? "status.rollerMode" : "status.looperMode")
             case 13:
                 settingsSnapshot.waitToLoadPattern.toggle()
                 bridge.applyDeviceSettings(settingsSnapshot)
                 showDisplayText(settingsSnapshot.waitToLoadPattern ? "END" : "NOW")
-                statusBanner = settingsSnapshot.waitToLoadPattern ? "Pattern-Wechsel: Am Ende (At End)" : "Pattern-Wechsel: Sofort"
+                statusBanner = l10n.t(settingsSnapshot.waitToLoadPattern ? "status.atEndOn" : "status.atEndOff")
             case 14:
                 settingsSnapshot.globalBPM.toggle()
                 bridge.applyDeviceSettings(settingsSnapshot)
                 showDisplayText(settingsSnapshot.globalBPM ? "GLB" : "PTN")
-                statusBanner = settingsSnapshot.globalBPM ? "Global BPM AN" : "Tempo pro Pattern"
+                statusBanner = l10n.t(settingsSnapshot.globalBPM ? "status.globalBpmOn" : "status.globalBpmOff")
             case 15:
                 toggleSwitchParameter(DSParamPolyrhythmOn, allowPLock: false)
                 let poly = value(for: DSParamPolyrhythmOn) >= 0.5
                 showDisplayText(poly ? "PLY" : "STD")
                 refreshSnapshots()
-                statusBanner = poly ? "Polyrhythmus AN (individuelle Spurlängen)" : "Polyrhythmus AUS"
+                statusBanner = l10n.t(poly ? "status.polyOn" : "status.polyOff")
             default:
                 break
             }
@@ -569,8 +580,8 @@ public final class DrumSoupStore: ObservableObject {
             refreshSnapshots()
             showDisplayText("L\(newLen)")
             statusBanner = patternSnapshot.polyrhythm
-                ? "Spurlänge \(DrumSoupParameterCatalog.instrumentNames[Int(selectedTrack.rawValue)]): \(newLen) Steps"
-                : "Pattern-Länge: \(newLen) Steps"
+                ? l10n.t("status.trackLength", DrumSoupParameterCatalog.instrumentNames[Int(selectedTrack.rawValue)], newLen)
+                : l10n.t("status.patternLength", newLen)
             return
         }
 
@@ -580,34 +591,34 @@ public final class DrumSoupStore: ObservableObject {
                 bridge.eraseBank(index0To15)
                 copyEraseMode = .none
                 refreshSnapshots()
-                statusBanner = "Bank \(bankLetter(index0To15)) gelöscht"
+                statusBanner = l10n.t("status.bankErased", bankLetter(index0To15))
             }
             return
         case .eraseSelectPattern:
             bridge.erasePattern(inBank: activeBank, pattern: index0To15)
             copyEraseMode = .none
             refreshSnapshots()
-            statusBanner = "Pattern \(bankLetter(activeBank))\(index0To15 + 1) gelöscht"
+            statusBanner = l10n.t("status.patternErased", bankLetter(activeBank), index0To15 + 1)
             return
         case .eraseSelectSong:
             bridge.eraseSong(index0To15)
             copyEraseMode = .none
             reloadCurrentSongEntries()
-            statusBanner = "Song \(index0To15 + 1) gelöscht"
+            statusBanner = l10n.t("status.songErased", index0To15 + 1)
             return
         case .copyBankSelectDest(let srcBank):
             if index0To15 < 4 {
                 bridge.copyBank(srcBank, toBank: index0To15)
                 copyEraseMode = .none
                 refreshSnapshots()
-                statusBanner = "Bank \(bankLetter(srcBank)) → Bank \(bankLetter(index0To15)) kopiert"
+                statusBanner = l10n.t("status.bankCopied", bankLetter(srcBank), bankLetter(index0To15))
             }
             return
         case .copyPatternSelectDest(let srcBank, let srcPattern):
             bridge.copyPattern(fromBank: srcBank, pattern: srcPattern, toBank: activeBank, pattern: index0To15)
             copyEraseMode = .none
             refreshSnapshots()
-            statusBanner = "Pattern \(bankLetter(srcBank))\(srcPattern + 1) → \(bankLetter(activeBank))\(index0To15 + 1) kopiert"
+            statusBanner = l10n.t("status.patternCopied", bankLetter(srcBank), srcPattern + 1, bankLetter(activeBank), index0To15 + 1)
             return
         default:
             break
@@ -636,7 +647,7 @@ public final class DrumSoupStore: ObservableObject {
                     let dicts = entries.map { ["bank": NSNumber(value: $0.bank), "pattern": NSNumber(value: $0.pattern)] }
                     bridge.setEntries(dicts, forSong: activeSong)
                     reloadCurrentSongEntries()
-                    statusBanner = "Song \(activeSong + 1): \(bankLetter(activeBank))\(index0To15 + 1) hinzugefügt (\(entries.count)/16)"
+                    statusBanner = l10n.t("status.songEntryAdded", activeSong + 1, bankLetter(activeBank), index0To15 + 1, entries.count)
                 }
             } else {
                 setParameter(DSParamActivePattern, value: Float(index0To15), allowPLock: false)
@@ -648,7 +659,7 @@ public final class DrumSoupStore: ObservableObject {
             setParameter(DSParamSongModeOn, value: 1.0, allowPLock: false)
             reloadCurrentSongEntries()
             showDisplayText("S\(index0To15 + 1)")
-            statusBanner = "Song \(index0To15 + 1) gewählt (\(currentSongEntries.count) Patterns)"
+            statusBanner = l10n.t("status.songSelected", index0To15 + 1, currentSongEntries.count)
         case .step:
             let track = Int(selectedTrack.rawValue)
             let st = patternSnapshot.tracks[track].steps[absStep]
@@ -677,20 +688,21 @@ public final class DrumSoupStore: ObservableObject {
     // MARK: - Mode / Save / Revert / Erase / Copy / Step Groups
 
     public func pressModeButton(_ target: DrumSoupMode) {
+        let l10n = LocalizationManager.shared
         if saveHeld {
             switch target {
             case .pattern:
                 bridge.saveCurrentPattern()
                 showDisplayText("SAV")
-                statusBanner = "Pattern \(bankLetter(activeBank))\(activePattern + 1) gespeichert"
+                statusBanner = l10n.t("status.patternSaved", bankLetter(activeBank), activePattern + 1)
             case .bank:
                 bridge.saveCurrentBank()
                 showDisplayText("SAV")
-                statusBanner = "Bank \(bankLetter(activeBank)) gespeichert"
+                statusBanner = l10n.t("status.bankSaved", bankLetter(activeBank))
             case .song:
                 bridge.saveSongs()
                 showDisplayText("SAV")
-                statusBanner = "Songs gespeichert"
+                statusBanner = l10n.t("status.songsSaved")
             default: break
             }
             saveHeld = false
@@ -703,17 +715,17 @@ public final class DrumSoupStore: ObservableObject {
                 bridge.revertCurrentPattern()
                 refreshSnapshots()
                 showDisplayText("REV")
-                statusBanner = "Pattern zurückgesetzt"
+                statusBanner = l10n.t("status.patternReverted")
             case .bank:
                 bridge.revertCurrentBank()
                 refreshSnapshots()
                 showDisplayText("REV")
-                statusBanner = "Bank zurückgesetzt"
+                statusBanner = l10n.t("status.bankReverted")
             case .song:
                 bridge.revertSongs()
                 reloadCurrentSongEntries()
                 showDisplayText("REV")
-                statusBanner = "Songs zurückgesetzt"
+                statusBanner = l10n.t("status.songsReverted")
             default: break
             }
             return
@@ -721,15 +733,15 @@ public final class DrumSoupStore: ObservableObject {
 
         if copyEraseMode == .eraseSelectTarget {
             switch target {
-            case .bank:    copyEraseMode = .eraseSelectBank; statusBanner = "Erase Bank: Step 1–4 (A–D) wählen"; return
-            case .pattern: copyEraseMode = .eraseSelectPattern; statusBanner = "Erase Pattern: Step 1–16 wählen"; return
-            case .song:    copyEraseMode = .eraseSelectSong; statusBanner = "Erase Song: Step 1–16 wählen"; return
+            case .bank:    copyEraseMode = .eraseSelectBank; statusBanner = l10n.t("status.eraseBankPrompt"); return
+            case .pattern: copyEraseMode = .eraseSelectPattern; statusBanner = l10n.t("status.erasePatternPrompt"); return
+            case .song:    copyEraseMode = .eraseSelectSong; statusBanner = l10n.t("status.eraseSongPrompt"); return
             default: break
             }
         } else if copyEraseMode == .copySelectSource {
             switch target {
-            case .bank:    copyEraseMode = .copyBankSelectDest(srcBank: activeBank); statusBanner = "Copy Bank \(bankLetter(activeBank)): Ziel-Bank (1–4) wählen"; return
-            case .pattern: copyEraseMode = .copyPatternSelectDest(srcBank: activeBank, srcPattern: activePattern); statusBanner = "Copy Pattern \(bankLetter(activeBank))\(activePattern + 1): Ziel (1–16) wählen"; return
+            case .bank:    copyEraseMode = .copyBankSelectDest(srcBank: activeBank); statusBanner = l10n.t("status.copyBankPrompt", bankLetter(activeBank)); return
+            case .pattern: copyEraseMode = .copyPatternSelectDest(srcBank: activeBank, srcPattern: activePattern); statusBanner = l10n.t("status.copyPatternPrompt", bankLetter(activeBank), activePattern + 1); return
             default: break
             }
         }
@@ -742,70 +754,75 @@ public final class DrumSoupStore: ObservableObject {
                 setParameter(DSParamSongModeOn, value: 0.0, allowPLock: false)
             }
         }
-        statusBanner = "Modus: \(target.rawValue)"
+        statusBanner = l10n.t("status.modeChanged", target.rawValue)
     }
 
     public func pressMuteButton() {
+        let l10n = LocalizationManager.shared
         if shiftHeld {
             for i in 0..<10 {
                 let pid = DrumSoupParamID(rawValue: DSParamMuteKick.rawValue + UInt64(i))
                 setParameter(pid, value: 0.0, allowPLock: false)
             }
             muteModeActive = false
-            statusBanner = "Mute-Gruppe zurückgesetzt"
+            statusBanner = l10n.t("status.muteCleared")
             return
         }
         muteModeActive.toggle()
         if muteModeActive { soloModeActive = false }
-        statusBanner = muteModeActive ? "Mute-Modus AN — Pads zum Stummschalten antippen" : "Mute-Modus AUS"
+        statusBanner = l10n.t(muteModeActive ? "status.muteOn" : "status.muteOff")
     }
 
     public func pressSoloButton() {
+        let l10n = LocalizationManager.shared
         if shiftHeld {
             for i in 0..<10 {
                 let pid = DrumSoupParamID(rawValue: DSParamSoloKick.rawValue + UInt64(i))
                 setParameter(pid, value: 0.0, allowPLock: false)
             }
             soloModeActive = false
-            statusBanner = "Solo-Gruppe zurückgesetzt"
+            statusBanner = l10n.t("status.soloCleared")
             return
         }
         soloModeActive.toggle()
         if soloModeActive { muteModeActive = false }
-        statusBanner = soloModeActive ? "Solo-Modus AN — Pads für Solo antippen" : "Solo-Modus AUS"
+        statusBanner = l10n.t(soloModeActive ? "status.soloOn" : "status.soloOff")
     }
 
     public func pressColorButton() {
+        let l10n = LocalizationManager.shared
         if shiftHeld {
             colorLocked.toggle()
             colorHeld = false
-            statusBanner = colorLocked ? "Color-Sperrmodus AN" : "Color-Sperrmodus AUS"
+            statusBanner = l10n.t(colorLocked ? "status.colorLockOn" : "status.colorLockOff")
         } else if colorLocked {
             colorLocked = false
-            statusBanner = "Color-Sperrmodus AUS"
+            statusBanner = l10n.t("status.colorLockOff")
         } else {
             colorHeld.toggle()
-            statusBanner = colorHeld ? "Color-Modus AN — Steps oder Pads färben" : "Color-Modus AUS"
+            statusBanner = l10n.t(colorHeld ? "status.colorModeOn" : "status.colorModeOff")
         }
     }
 
     public func pressEraseButton() {
+        let l10n = LocalizationManager.shared
         if copyEraseMode != .none {
             copyEraseMode = .none
-            statusBanner = "Löschvorgang abgebrochen"
+            statusBanner = l10n.t("status.eraseCancelled")
         } else {
             copyEraseMode = .eraseSelectTarget
-            statusBanner = "Erase: Pad (Spur), Ptrn, Bank oder Song wählen"
+            statusBanner = l10n.t("status.erasePrompt")
         }
     }
 
     public func pressCopyButton() {
+        let l10n = LocalizationManager.shared
         if copyEraseMode != .none {
             copyEraseMode = .none
-            statusBanner = "Kopiervorgang abgebrochen"
+            statusBanner = l10n.t("status.copyCancelled")
         } else {
             copyEraseMode = .copySelectSource
-            statusBanner = "Copy: Quell-Pad, Ptrn oder Bank wählen"
+            statusBanner = l10n.t("status.copyPrompt")
         }
     }
 
@@ -826,7 +843,7 @@ public final class DrumSoupStore: ObservableObject {
             bridge.extendCurrentPattern()
             refreshSnapshots()
             showDisplayText("L\(patternSnapshot.length)")
-            statusBanner = "Pattern verlängert auf \(patternSnapshot.length) Steps"
+            statusBanner = LocalizationManager.shared.t("status.patternExtended", patternSnapshot.length)
             return
         }
         if !lastStepHeld {
@@ -837,7 +854,7 @@ public final class DrumSoupStore: ObservableObject {
 
     public func togglePatternFollow() {
         patternFollow.toggle()
-        statusBanner = patternFollow ? "Pattern Follow AN" : "Pattern Follow AUS"
+        statusBanner = LocalizationManager.shared.t(patternFollow ? "status.followOn" : "status.followOff")
     }
 
     // MARK: - Touch Strip
@@ -847,7 +864,7 @@ public final class DrumSoupStore: ObservableObject {
             bridge.setStepRepeat(segment, forTrack: Int(selectedTrack.rawValue), step: stepIdx)
             refreshSnapshots()
             showDisplayText("R-\(segment)")
-            statusBanner = "Step \(stepIdx + 1) Repeat = \(segment)"
+            statusBanner = LocalizationManager.shared.t("status.stepRepeatSet", stepIdx + 1, segment)
             return
         }
         setParameter(DSParamTouchStripSeg, value: Float(segment), allowPLock: false)
@@ -923,15 +940,16 @@ public final class DrumSoupStore: ObservableObject {
     }
 
     public func togglePLockModeForFocusedStep() {
+        let l10n = LocalizationManager.shared
         let absStep = currentStepGroup * 16 + focusedStepIndex
         if pLockEditingStep == absStep {
             pLockEditingStep = nil
-            statusBanner = "P-Lock-Modus beendet"
+            statusBanner = l10n.t("status.plockEnded")
         } else {
             pLockEditingStep = absStep
             focusZone = .soundKnobs
             focusedKnobIndex = 0
-            statusBanner = "P-Lock AKTIV für \(DrumSoupParameterCatalog.instrumentNames[Int(selectedTrack.rawValue)]) Step \(absStep + 1) — Regler drehen oder ↑/↓ nutzen"
+            statusBanner = l10n.t("status.plockActive", DrumSoupParameterCatalog.instrumentNames[Int(selectedTrack.rawValue)], absStep + 1)
         }
     }
 
@@ -944,7 +962,7 @@ public final class DrumSoupStore: ObservableObject {
 
     public func importPresetJSON(_ data: Data) throws {
         guard let dict = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw NSError(domain: "DrumSoup", code: 1, userInfo: [NSLocalizedDescriptionKey: "Ungültige DrumSoup-Preset-Datei"])
+            throw NSError(domain: "DrumSoup", code: 1, userInfo: [NSLocalizedDescriptionKey: LocalizationManager.shared.t("status.invalidPreset")])
         }
         bridge.importFullStateDictionary(dict)
         audioUnit.syncParameterTreeFromEngine()
@@ -952,7 +970,7 @@ public final class DrumSoupStore: ObservableObject {
             paramValues[spec.id] = bridge.getParameter(spec.id)
         }
         refreshSnapshots()
-        statusBanner = "Preset geladen!"
+        statusBanner = LocalizationManager.shared.t("status.presetLoaded")
     }
 
     public func resetFactoryPreset() {
@@ -962,7 +980,7 @@ public final class DrumSoupStore: ObservableObject {
             paramValues[spec.id] = bridge.getParameter(spec.id)
         }
         refreshSnapshots()
-        statusBanner = "Factory-Patterns & Standard-Sounds geladen"
+        statusBanner = LocalizationManager.shared.t("status.factoryLoaded")
     }
 
     public func bankLetter(_ idx: Int) -> String {

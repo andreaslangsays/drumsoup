@@ -18,6 +18,7 @@ SHARED_SOURCES = [
     ("Shared/AudioUnit/DrumSoupParameterTree.swift", "sourcecode.swift"),
     ("Shared/AudioUnit/DrumSoupAudioUnit.swift", "sourcecode.swift"),
     ("Shared/AudioUnit/DrumSoupAUViewController.swift", "sourcecode.swift"),
+    ("Shared/Model/LocalizationManager.swift", "sourcecode.swift"),
     ("Shared/Model/DrumSoupStore.swift", "sourcecode.swift"),
     ("Shared/Model/KeyboardController.swift", "sourcecode.swift"),
     ("Shared/UI/DrumSoupTheme.swift", "sourcecode.swift"),
@@ -53,11 +54,16 @@ AU_META = [
     ("DrumSoupAU/DrumSoupAU.entitlements", "text.plist.entitlements"),
 ]
 
+SHARED_RESOURCES = [
+    ("Shared/Resources/Locales", "folder"),
+    ("Shared/Resources/KeyLayouts", "folder"),
+]
+
 TEST_SOURCES = [
     ("DrumSoupTests/DrumSoupTests.swift", "sourcecode.swift"),
 ]
 
-ALL_FILES = SHARED_SOURCES + SHARED_HEADERS + APP_SOURCES + APP_META + AU_META + TEST_SOURCES
+ALL_FILES = SHARED_SOURCES + SHARED_HEADERS + SHARED_RESOURCES + APP_SOURCES + APP_META + AU_META + TEST_SOURCES
 
 # IDs
 PROJ_ID = uid("PROJECT")
@@ -74,10 +80,12 @@ TEST_TARGET_ID = uid("TARGET_TEST")
 
 APP_SOURCES_PHASE = uid("PHASE_APP_SOURCES")
 APP_FRAMEWORKS_PHASE = uid("PHASE_APP_FRAMEWORKS")
+APP_RESOURCES_PHASE = uid("PHASE_APP_RESOURCES")
 APP_EMBED_AU_PHASE = uid("PHASE_APP_EMBED_AU")
 
 AU_SOURCES_PHASE = uid("PHASE_AU_SOURCES")
 AU_FRAMEWORKS_PHASE = uid("PHASE_AU_FRAMEWORKS")
+AU_RESOURCES_PHASE = uid("PHASE_AU_RESOURCES")
 
 TEST_SOURCES_PHASE = uid("PHASE_TEST_SOURCES")
 TEST_FRAMEWORKS_PHASE = uid("PHASE_TEST_FRAMEWORKS")
@@ -128,8 +136,12 @@ w("\tobjects = {")
 w("\n/* Begin PBXBuildFile section */")
 for path, _ in SHARED_SOURCES + APP_SOURCES:
     w(f'\t\t{bfile("APP", path)} /* {os.path.basename(path)} in Sources */ = {{isa = PBXBuildFile; fileRef = {fref(path)}; }};')
+for path, _ in SHARED_RESOURCES:
+    w(f'\t\t{bfile("APP_RES", path)} /* {os.path.basename(path)} in Resources */ = {{isa = PBXBuildFile; fileRef = {fref(path)}; }};')
 for path, _ in SHARED_SOURCES:
     w(f'\t\t{bfile("AU", path)} /* {os.path.basename(path)} in Sources */ = {{isa = PBXBuildFile; fileRef = {fref(path)}; }};')
+for path, _ in SHARED_RESOURCES:
+    w(f'\t\t{bfile("AU_RES", path)} /* {os.path.basename(path)} in Resources */ = {{isa = PBXBuildFile; fileRef = {fref(path)}; }};')
 for path, _ in TEST_SOURCES:
     w(f'\t\t{bfile("TEST", path)} /* {os.path.basename(path)} in Sources */ = {{isa = PBXBuildFile; fileRef = {fref(path)}; }};')
 w(f'\t\t{EMBED_AU_BUILDFILE_ID} /* DrumSoupAU.appex in Embed App Extensions */ = {{isa = PBXBuildFile; fileRef = {AU_PRODUCT_ID}; settings = {{ATTRIBUTES = (RemoveHeadersOnCopy, ); }}; }};')
@@ -219,6 +231,7 @@ w(f"""\t\t{APP_TARGET_ID} /* DrumSoup */ = {{
 \t\t\tbuildPhases = (
 \t\t\t\t{APP_SOURCES_PHASE},
 \t\t\t\t{APP_FRAMEWORKS_PHASE},
+\t\t\t\t{APP_RESOURCES_PHASE},
 \t\t\t\t{APP_EMBED_AU_PHASE},
 \t\t\t);
 \t\t\tbuildRules = ();
@@ -237,6 +250,7 @@ w(f"""\t\t{AU_TARGET_ID} /* DrumSoupAU */ = {{
 \t\t\tbuildPhases = (
 \t\t\t\t{AU_SOURCES_PHASE},
 \t\t\t\t{AU_FRAMEWORKS_PHASE},
+\t\t\t\t{AU_RESOURCES_PHASE},
 \t\t\t);
 \t\t\tbuildRules = ();
 \t\t\tdependencies = ();
@@ -294,6 +308,28 @@ w(f"""\t\t{PROJ_ID} /* Project object */ = {{
 \t\t}};""")
 w("/* End PBXProject section */")
 
+# PBXResourcesBuildPhase
+w("\n/* Begin PBXResourcesBuildPhase section */")
+app_res_refs = "\n".join(f'\t\t\t\t{bfile("APP_RES", p)},' for p, _ in SHARED_RESOURCES)
+au_res_refs = "\n".join(f'\t\t\t\t{bfile("AU_RES", p)},' for p, _ in SHARED_RESOURCES)
+w(f"""\t\t{APP_RESOURCES_PHASE} = {{
+\t\t\tisa = PBXResourcesBuildPhase;
+\t\t\tbuildActionMask = 2147483647;
+\t\t\tfiles = (
+{app_res_refs}
+\t\t\t);
+\t\t\trunOnlyForDeploymentPostprocessing = 0;
+\t\t}};""")
+w(f"""\t\t{AU_RESOURCES_PHASE} = {{
+\t\t\tisa = PBXResourcesBuildPhase;
+\t\t\tbuildActionMask = 2147483647;
+\t\t\tfiles = (
+{au_res_refs}
+\t\t\t);
+\t\t\trunOnlyForDeploymentPostprocessing = 0;
+\t\t}};""")
+w("/* End PBXResourcesBuildPhase section */")
+
 # PBXSourcesBuildPhase
 w("\n/* Begin PBXSourcesBuildPhase section */")
 app_src_refs = "\n".join(f'\t\t\t\t{bfile("APP", p)},' for p, _ in SHARED_SOURCES + APP_SOURCES)
@@ -348,7 +384,7 @@ COMMON_PROJ_SETTINGS = """
 				CLANG_ENABLE_OBJC_ARC = YES;
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = NO;
 				HEADER_SEARCH_PATHS = (
@@ -357,7 +393,7 @@ COMMON_PROJ_SETTINGS = """
 					"$(SRCROOT)/Shared/DSP",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.2.0;
+				MARKETING_VERSION = 0.3.0;
 				SDKROOT = macosx;
 				SWIFT_VERSION = 5.0;
 """

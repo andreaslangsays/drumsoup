@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 public struct SettingsAndKeyLearnSheet: View {
     @ObservedObject public var store: DrumSoupStore
     @ObservedObject public var keyboard: DrumSoupKeyboardController
+    @ObservedObject private var l10n = LocalizationManager.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedTab: Int = 0
@@ -13,11 +14,11 @@ public struct SettingsAndKeyLearnSheet: View {
         VStack(spacing: 0) {
             // Header
             HStack {
-                Text("DrumSoup Impact v0.2.0 — Einstellungen & QWERTZ Key-Learn")
+                Text(l10n.t("settings.title"))
                     .font(.system(size: 14, weight: .bold))
                     .foregroundColor(.white)
                 Spacer()
-                Button("Fertig") {
+                Button(l10n.t("settings.done")) {
                     keyboard.cancelLearning()
                     dismiss()
                 }
@@ -27,10 +28,10 @@ public struct SettingsAndKeyLearnSheet: View {
             .background(DSTheme.panelBg)
 
             Picker("", selection: $selectedTab) {
-                Text("QWERTZ Key-Learn").tag(0)
-                Text("Gerät & Sequenzer").tag(1)
-                Text("MIDI Drum Map").tag(2)
-                Text("Presets & Multi-Out").tag(3)
+                Text(l10n.t("settings.tabKeys")).tag(0)
+                Text(l10n.t("settings.tabDevice")).tag(1)
+                Text(l10n.t("settings.tabMidi")).tag(2)
+                Text(l10n.t("settings.tabPresets")).tag(3)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 14)
@@ -50,134 +51,190 @@ public struct SettingsAndKeyLearnSheet: View {
                 .padding(14)
             }
         }
-        .frame(width: 680, height: 540)
+        .frame(width: 710, height: 590)
         .background(DSTheme.chassisBg)
     }
 
-    // MARK: - Tab 0: QWERTZ Key-Learn
+    // MARK: - Tab 0: Language, Keyboard Layout & Key-Learn
     private var keyLearnTab: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Tastenbelegung (Deutsch QWERTZ)")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white)
-                    Text("Klicke auf eine Taste und drücke dann die gewünschte Taste auf deiner Tastatur. Esc bricht ab.")
-                        .font(.system(size: 11))
+        VStack(alignment: .leading, spacing: 12) {
+            // 1. UI Language Selection
+            GroupBox(l10n.t("settings.langSection")) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(l10n.t("settings.langPicker"))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(.white)
+                        Picker("", selection: Binding(
+                            get: { l10n.selectedLanguageCode },
+                            set: { newCode in
+                                l10n.selectedLanguageCode = newCode
+                                let displayName = newCode == "auto"
+                                    ? l10n.t("settings.langAuto")
+                                    : (l10n.activeLocaleMeta?.nativeName ?? newCode.uppercased())
+                                store.statusBanner = l10n.t("status.languageChanged", displayName)
+                            }
+                        )) {
+                            Text(l10n.t("settings.langAuto")).tag("auto")
+                            Divider()
+                            ForEach(l10n.availableLocales) { loc in
+                                Text("\(loc.nativeName) (\(loc.code.uppercased()))").tag(loc.code)
+                            }
+                        }
+                        .frame(width: 240)
+                        Spacer()
+                    }
+
+                    Text(l10n.t("settings.langHint"))
+                        .font(.system(size: 10))
                         .foregroundColor(DSTheme.textSecondary)
                 }
-                Spacer()
-                Button("QWERTZ Standard wiederherstellen") {
-                    keyboard.resetToDefaults()
-                }
+                .padding(8)
             }
 
-            if let learning = keyboard.learningAction {
-                HStack {
-                    Image(systemName: "keyboard")
-                        .foregroundColor(DSTheme.focusGold)
-                    Text("Warte auf Taste für: \(learning.displayName) … (Esc zum Abbrechen)")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(DSTheme.focusGold)
-                    Spacer()
-                    Button("Abbrechen") { keyboard.cancelLearning() }
+            // 2. Keyboard Layout & Key-Learn
+            GroupBox(l10n.t("settings.layoutSection")) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(l10n.t("settings.layoutPicker"))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(.white)
+                        Picker("", selection: Binding(
+                            get: { keyboard.selectedLayoutID },
+                            set: { newLayoutID in
+                                keyboard.selectLayout(newLayoutID, persist: true)
+                                if let def = keyboard.activeLayout {
+                                    store.statusBanner = l10n.t("status.layoutChanged", def.name)
+                                }
+                            }
+                        )) {
+                            ForEach(keyboard.availableLayouts) { layout in
+                                Text("\(layout.name) [\(layout.shortCode)]").tag(layout.id)
+                            }
+                        }
+                        .frame(width: 250)
+
+                        Spacer()
+
+                        Button(l10n.t("settings.layoutReset")) {
+                            keyboard.resetToDefaults()
+                        }
+                    }
+
+                    Text(l10n.t("settings.layoutHint"))
+                        .font(.system(size: 10.5))
+                        .foregroundColor(DSTheme.textSecondary)
+
+                    if let learning = keyboard.learningAction {
+                        HStack {
+                            Image(systemName: "keyboard")
+                                .foregroundColor(DSTheme.focusGold)
+                            Text(l10n.t("settings.learningWait", learning.localizedName(l10n)))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(DSTheme.focusGold)
+                            Spacer()
+                            Button(l10n.t("settings.cancel")) { keyboard.cancelLearning() }
+                        }
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(DSTheme.focusGold.opacity(0.16)))
+                    }
+
+                    // Fixed modifier / navigation reference
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(l10n.t("settings.modifiersTitle"))
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(DSTheme.textPrimary)
+                        Text(l10n.t("settings.modifiersLine1"))
+                            .font(.system(size: 10.5))
+                            .foregroundColor(DSTheme.textSecondary)
+                        Text(l10n.t("settings.modifiersLine2"))
+                            .font(.system(size: 10.5))
+                            .foregroundColor(DSTheme.textSecondary)
+                        Text(l10n.t("settings.modifiersLine3"))
+                            .font(.system(size: 10.5))
+                            .foregroundColor(DSTheme.textSecondary)
+                    }
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.28)))
+
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
+                        ForEach(KeyboardAction.allCases) { action in
+                            let isLearning = (keyboard.learningAction == action)
+                            HStack {
+                                Text(action.localizedName(l10n))
+                                    .font(.system(size: 11))
+                                    .foregroundColor(DSTheme.textPrimary)
+                                    .lineLimit(1)
+                                Spacer()
+                                Button {
+                                    if isLearning {
+                                        keyboard.cancelLearning()
+                                    } else {
+                                        keyboard.startLearning(action)
+                                    }
+                                } label: {
+                                    Text(isLearning ? l10n.t("settings.pressKey") : keyboard.keyLabel(for: action))
+                                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                        .foregroundColor(isLearning ? .black : .white)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 4)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 5)
+                                                .fill(isLearning ? DSTheme.focusGold : Color(white: 0.24))
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(DSTheme.panelBg))
+                        }
+                    }
                 }
                 .padding(8)
-                .background(RoundedRectangle(cornerRadius: 6).fill(DSTheme.focusGold.opacity(0.16)))
-            }
-
-            // Fixed modifier / navigation reference
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Feste Spiel- & Navigations-Modifier:")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(DSTheme.textPrimary)
-                Text("• Pads + Shift = Accent · Pads + Option (Alt) = Color · Pads + Ctrl = Spur leise wählen")
-                    .font(.system(size: 10.5))
-                    .foregroundColor(DSTheme.textSecondary)
-                Text("• Tab = Fokus wechseln (Sound-Regler ↔ Steps 1–16 ↔ Global) · ←/→ wählen · ↑/↓ ändern (Shift = fein)")
-                    .font(.system(size: 10.5))
-                    .foregroundColor(DSTheme.textSecondary)
-                Text("• Ziffern 1–8 = Regler/Steps 1–8 · Option + 1–8 = Steps 9–16 · Shift + ←/→ (Steps) = Shift Timing")
-                    .font(.system(size: 10.5))
-                    .foregroundColor(DSTheme.textSecondary)
-            }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.28)))
-
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
-                ForEach(KeyboardAction.allCases) { action in
-                    let isLearning = (keyboard.learningAction == action)
-                    HStack {
-                        Text(action.displayName)
-                            .font(.system(size: 11))
-                            .foregroundColor(DSTheme.textPrimary)
-                            .lineLimit(1)
-                        Spacer()
-                        Button {
-                            if isLearning {
-                                keyboard.cancelLearning()
-                            } else {
-                                keyboard.startLearning(action)
-                            }
-                        } label: {
-                            Text(isLearning ? "Taste drücken…" : keyboard.keyLabel(for: action))
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundColor(isLearning ? .black : .white)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 5)
-                                        .fill(isLearning ? DSTheme.focusGold : Color(white: 0.24))
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(DSTheme.panelBg))
-                }
             }
         }
+        .foregroundColor(DSTheme.textPrimary)
     }
 
     // MARK: - Tab 1: Device & Sequencer Settings (MIDI Control Center equivalent!)
     private var deviceSettingsTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GroupBox("Clock, Tempo & Pattern-Wechsel") {
+            GroupBox(l10n.t("settings.clockBox")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Picker("Synchronisation", selection: Binding(
+                    Picker(l10n.t("settings.syncLabel"), selection: Binding(
                         get: { store.settingsSnapshot.syncMode },
                         set: { store.settingsSnapshot.syncMode = $0; applySettings() }
                     )) {
-                        Text("Internal Clock").tag(DSSyncInternal)
-                        Text("DAW Host Sync").tag(DSSyncHost)
+                        Text(l10n.t("settings.syncInternal")).tag(DSSyncInternal)
+                        Text(l10n.t("settings.syncHost")).tag(DSSyncHost)
                     }
                     .pickerStyle(.segmented)
 
-                    Toggle("Global BPM (ein Tempo für alle Patterns & Songs)", isOn: Binding(
+                    Toggle(l10n.t("settings.globalBPM"), isOn: Binding(
                         get: { store.settingsSnapshot.globalBPM },
                         set: { store.settingsSnapshot.globalBPM = $0; applySettings() }
                     ))
 
-                    Toggle("Wait to Load Pattern (At End — wartet bis Pattern-Ende)", isOn: Binding(
+                    Toggle(l10n.t("settings.waitToLoad"), isOn: Binding(
                         get: { store.settingsSnapshot.waitToLoadPattern },
                         set: { store.settingsSnapshot.waitToLoadPattern = $0; applySettings() }
                     ))
 
-                    Toggle("Next Bank sofort auf gleiche Pattern-Nummer wechseln", isOn: Binding(
+                    Toggle(l10n.t("settings.nextBank"), isOn: Binding(
                         get: { store.settingsSnapshot.nextBankImmediate },
                         set: { store.settingsSnapshot.nextBankImmediate = $0; applySettings() }
                     ))
 
-                    Picker("Play/Pause-Verhalten", selection: Binding(
+                    Picker(l10n.t("settings.pauseMode"), selection: Binding(
                         get: { store.settingsSnapshot.pauseMode },
                         set: { store.settingsSnapshot.pauseMode = $0; applySettings() }
                     )) {
-                        Text("Von vorne (From Beginning)").tag(DSPauseFromBeginning)
-                        Text("Fortsetzen (From Current)").tag(DSPauseFromCurrent)
+                        Text(l10n.t("settings.pauseBeginning")).tag(DSPauseFromBeginning)
+                        Text(l10n.t("settings.pauseCurrent")).tag(DSPauseFromCurrent)
                     }
 
-                    Picker("Metronom-Teilung", selection: Binding(
+                    Picker(l10n.t("settings.metroDiv"), selection: Binding(
                         get: { store.settingsSnapshot.metroDivision },
                         set: { store.settingsSnapshot.metroDivision = $0; applySettings() }
                     )) {
@@ -193,35 +250,35 @@ public struct SettingsAndKeyLearnSheet: View {
                 .padding(8)
             }
 
-            GroupBox("Dynamik, Randomizer & Steuerung") {
+            GroupBox(l10n.t("settings.dynamicsBox")) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("Accent Velocity Threshold: \(store.settingsSnapshot.accentVelocityThreshold)")
+                        Text(l10n.t("settings.accentThresh", store.settingsSnapshot.accentVelocityThreshold))
                         Slider(value: Binding(
                             get: { Double(store.settingsSnapshot.accentVelocityThreshold) },
                             set: { store.settingsSnapshot.accentVelocityThreshold = Int($0); applySettings() }
                         ), in: 1...127, step: 1)
                     }
 
-                    Toggle("Step Repeat Randomizer (Zufallsgenerator steuert auch Repeats)", isOn: Binding(
+                    Toggle(l10n.t("settings.srRand"), isOn: Binding(
                         get: { store.settingsSnapshot.stepRepeatRandomizer },
                         set: { store.settingsSnapshot.stepRepeatRandomizer = $0; applySettings() }
                     ))
 
                     HStack {
-                        Text("Step Repeat Probability: \(Int(store.settingsSnapshot.stepRepeatProbability))%")
+                        Text(l10n.t("settings.srProb", Int(store.settingsSnapshot.stepRepeatProbability)))
                         Slider(value: Binding(
                             get: { Double(store.settingsSnapshot.stepRepeatProbability) },
                             set: { store.settingsSnapshot.stepRepeatProbability = Float($0); applySettings() }
                         ), in: 0...100, step: 1)
                     }
 
-                    Toggle("Unquantisierte Aufnahme", isOn: Binding(
+                    Toggle(l10n.t("settings.unquantRec"), isOn: Binding(
                         get: { store.settingsSnapshot.unquantizedRecord },
                         set: { store.settingsSnapshot.unquantizedRecord = $0; applySettings() }
                     ))
 
-                    Toggle("Local Control (Pads lösen interne Klangerzeugung aus)", isOn: Binding(
+                    Toggle(l10n.t("settings.localCtrl"), isOn: Binding(
                         get: { store.settingsSnapshot.localControl },
                         set: { store.settingsSnapshot.localControl = $0; applySettings() }
                     ))
@@ -236,27 +293,27 @@ public struct SettingsAndKeyLearnSheet: View {
     private var midiDrumMapTab: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Global MIDI-Kanal:")
+                Text(l10n.t("settings.midiChannel"))
                     .foregroundColor(.white)
                 Picker("", selection: Binding(
                     get: { store.settingsSnapshot.midiChannel },
                     set: { store.settingsSnapshot.midiChannel = $0; applySettings() }
                 )) {
-                    Text("Omni (Alle)").tag(0)
+                    Text(l10n.t("settings.midiOmni")).tag(0)
                     ForEach(1...16, id: \.self) { ch in
-                        Text("Kanal \(ch)").tag(ch)
+                        Text(l10n.t("settings.midiChannelNum", ch)).tag(ch)
                     }
                 }
                 .frame(width: 140)
                 Spacer()
-                Button("DrumBrute Standard-Map (36–45 / 48–57)") {
+                Button(l10n.t("settings.midiResetBtn")) {
                     store.settingsSnapshot.drumMapNormal = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45].map { NSNumber(value: $0) }
                     store.settingsSnapshot.drumMapColor  = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57].map { NSNumber(value: $0) }
                     applySettings()
                 }
             }
 
-            Text("100% kompatibel mit Arturia DrumBrute Impact MIDI-Aufnahmen (36–45 Normal, 48–57 Color, Accent ab Velocity 110, Touch-Strip CC #9).")
+            Text(l10n.t("settings.midiCompatHint"))
                 .font(.system(size: 10.5))
                 .foregroundColor(DSTheme.ledCyanPLock)
 
@@ -267,7 +324,7 @@ public struct SettingsAndKeyLearnSheet: View {
                         .foregroundColor(.white)
                         .frame(width: 110, alignment: .leading)
 
-                    Stepper("Normal: \(store.settingsSnapshot.drumMapNormal[i].intValue)", value: Binding(
+                    Stepper(l10n.t("settings.midiNormal", store.settingsSnapshot.drumMapNormal[i].intValue), value: Binding(
                         get: { store.settingsSnapshot.drumMapNormal[i].intValue },
                         set: { val in
                             var arr = store.settingsSnapshot.drumMapNormal
@@ -280,7 +337,7 @@ public struct SettingsAndKeyLearnSheet: View {
 
                     Spacer()
 
-                    Stepper("Color: \(store.settingsSnapshot.drumMapColor[i].intValue)", value: Binding(
+                    Stepper(l10n.t("settings.midiColor", store.settingsSnapshot.drumMapColor[i].intValue), value: Binding(
                         get: { store.settingsSnapshot.drumMapColor[i].intValue },
                         set: { val in
                             var arr = store.settingsSnapshot.drumMapColor
@@ -302,38 +359,38 @@ public struct SettingsAndKeyLearnSheet: View {
     // MARK: - Tab 3: Presets & Multi-Out
     private var presetsAndRoutingTab: some View {
         VStack(alignment: .leading, spacing: 14) {
-            GroupBox("AUv3 Multi-Out Routing (10 Stereo-Busse)") {
+            GroupBox(l10n.t("settings.multiOutBox")) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Picker("Multi-Out Modus", selection: Binding(
+                    Picker(l10n.t("settings.multiOutMode"), selection: Binding(
                         get: { store.settingsSnapshot.multiOutExtendedMode },
                         set: { store.settingsSnapshot.multiOutExtendedMode = $0; applySettings() }
                     )) {
-                        Text("Erweitert: Alle einzeln (10 Busse)").tag(true)
-                        Text("Classic Hardware-Hommage (4 Outs)").tag(false)
+                        Text(l10n.t("settings.multiOutExtended")).tag(true)
+                        Text(l10n.t("settings.multiOutClassic")).tag(false)
                     }
                     .pickerStyle(.segmented)
 
                     if store.settingsSnapshot.multiOutExtendedMode {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Erweiterter Modus aktiv — jedes Instrument auf eigenem Einzelausgang (Hi-Hats geteilt für echtes Choke):")
+                            Text(l10n.t("settings.multiOutExtDesc"))
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundColor(DSTheme.ledCyanPLock)
-                            Text("Bus 1: Main Mix (inkl. Master Distortion) · Bus 2: Kick (inkl. Drive) · Bus 3: Snare 1 · Bus 4: Snare 2 · Bus 5: Tom Hi · Bus 6: Tom Low · Bus 7: Cymbal · Bus 8: Cowbell · Bus 9: Hi-Hats (CH + OH) · Bus 10: FM Drum")
+                            Text(l10n.t("settings.multiOutExtMap"))
                                 .font(.system(size: 10.5, design: .monospaced))
                                 .foregroundColor(DSTheme.textSecondary)
                         }
                     } else {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Classic Hardware-Hommage aktiv (wie DrumBrute Impact Hardware):")
+                            Text(l10n.t("settings.multiOutClassicDesc"))
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundColor(DSTheme.impactOrange)
-                            Text("Bus 1: Main Mix (inkl. Toms, Cymbal, Cowbell & Master Distortion) · Bus 2: Kick · Bus 3: Snares (1+2 zusammen) · Bus 9: Hi-Hats (CH + OH) · Bus 10: FM Drum")
+                            Text(l10n.t("settings.multiOutClassicMap"))
                                 .font(.system(size: 10.5, design: .monospaced))
                                 .foregroundColor(DSTheme.textSecondary)
                         }
                     }
 
-                    Toggle("Aktive Einzelausgänge aus dem Main Mix entfernen (wie Hardware)", isOn: Binding(
+                    Toggle(l10n.t("settings.removeMultiOut"), isOn: Binding(
                         get: { store.settingsSnapshot.removeMultiOutFromMix },
                         set: { store.settingsSnapshot.removeMultiOutFromMix = $0; applySettings() }
                     ))
@@ -341,18 +398,18 @@ public struct SettingsAndKeyLearnSheet: View {
                 .padding(8)
             }
 
-            GroupBox("Presets, Bänke & Songs sichern / laden (.drumsoup JSON)") {
+            GroupBox(l10n.t("settings.presetsBox")) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 10) {
-                        Button("Kompletten Zustand exportieren…") {
+                        Button(l10n.t("settings.exportPreset")) {
                             exportPresetDialog()
                         }
-                        Button("Preset / Bank importieren…") {
+                        Button(l10n.t("settings.importPreset")) {
                             importPresetDialog()
                         }
-                        Button("Factory-Patterns laden") {
+                        Button(l10n.t("settings.loadFactory")) {
                             store.resetFactoryPreset()
-                            importExportStatus = "Factory-Patterns wurden geladen."
+                            importExportStatus = l10n.t("settings.factoryLoadedMsg")
                         }
                     }
 
@@ -381,9 +438,9 @@ public struct SettingsAndKeyLearnSheet: View {
             do {
                 let data = try store.exportPresetJSON()
                 try data.write(to: url)
-                importExportStatus = "Gespeichert unter: \(url.lastPathComponent)"
+                importExportStatus = l10n.t("settings.presetSavedTo", url.lastPathComponent)
             } catch {
-                importExportStatus = "Fehler beim Speichern: \(error.localizedDescription)"
+                importExportStatus = l10n.t("settings.presetSaveErr", error.localizedDescription)
             }
         }
     }
@@ -396,9 +453,9 @@ public struct SettingsAndKeyLearnSheet: View {
             do {
                 let data = try Data(contentsOf: url)
                 try store.importPresetJSON(data)
-                importExportStatus = "Geladen: \(url.lastPathComponent)"
+                importExportStatus = l10n.t("settings.presetLoadedFrom", url.lastPathComponent)
             } catch {
-                importExportStatus = "Fehler beim Laden: \(error.localizedDescription)"
+                importExportStatus = l10n.t("settings.presetLoadErr", error.localizedDescription)
             }
         }
     }

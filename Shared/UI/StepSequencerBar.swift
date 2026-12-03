@@ -3,6 +3,7 @@ import SwiftUI
 public struct StepSequencerBar: View {
     @ObservedObject public var store: DrumSoupStore
     @ObservedObject public var keyboard: DrumSoupKeyboardController
+    @ObservedObject private var l10n = LocalizationManager.shared
 
     private static let shiftSubLabels: [Int: String] = [
         0: "1/8",
@@ -30,17 +31,17 @@ public struct StepSequencerBar: View {
                     Text(DrumSoupParameterCatalog.instrumentNames[Int(store.selectedTrack.rawValue)].uppercased())
                         .font(.system(size: 9.5, weight: .black, design: .monospaced))
                         .foregroundColor(.white)
-                    Text("· STEPS \(store.currentStepGroup * 16 + 1)–\(store.currentStepGroup * 16 + 16)")
+                    Text(l10n.t("step.rangeLabel", store.currentStepGroup * 16 + 1, store.currentStepGroup * 16 + 16))
                         .font(.system(size: 9, weight: .semibold, design: .monospaced))
                         .foregroundColor(DSTheme.textMuted)
 
                     Spacer()
 
                     HStack(spacing: 10) {
-                        legendDot(DSTheme.ledBlue, "Step")
-                        legendDot(DSTheme.ledRed, "Accent")
-                        legendDot(DSTheme.impactOrange, "Color")
-                        legendDot(DSTheme.ledCyanPLock, "P-Lock (Rechtsklick / Ä)")
+                        legendDot(DSTheme.ledBlue, l10n.t("step.legendStep"))
+                        legendDot(DSTheme.ledRed, l10n.t("step.legendAccent"))
+                        legendDot(DSTheme.impactOrange, l10n.t("step.legendColor"))
+                        legendDot(DSTheme.ledCyanPLock, l10n.t("step.legendPLock", keyboard.keyLabel(for: .togglePLock)))
                     }
                 }
                 .padding(.horizontal, 2)
@@ -168,30 +169,32 @@ public struct StepSequencerBar: View {
             }
             .buttonStyle(.plain)
             .contextMenu {
-                Button(isPLockSelected ? "P-Lock Bearbeitung beenden" : "Parameter Locks auf Step \(absStep + 1) bearbeiten (Ä)") {
+                Button(isPLockSelected
+                       ? l10n.t("step.ctxExitPLock")
+                       : l10n.t("step.ctxEditPLock", absStep + 1, keyboard.keyLabel(for: .togglePLock))) {
                     store.focusedStepIndex = index
                     store.togglePLockModeForFocusedStep()
                 }
                 if hasPLocks {
-                    Button("Alle P-Locks auf Step \(absStep + 1) löschen") {
+                    Button(l10n.t("step.ctxClearPLocks", absStep + 1)) {
                         store.bridge.clearStepPLocks(forTrack: trackIdx, step: absStep)
                         store.refreshSnapshots()
                     }
                 }
                 Divider()
-                Menu("Step Repeat (aktuell ×\(stepSnap.stepRepeat))") {
+                Menu(l10n.t("step.ctxStepRepeatMenu", stepSnap.stepRepeat)) {
                     ForEach(1...4, id: \.self) { r in
-                        Button("Repeat ×\(r)") {
+                        Button(l10n.t("step.ctxRepeatItem", r)) {
                             store.bridge.setStepRepeat(r, forTrack: trackIdx, step: absStep)
                             store.refreshSnapshots()
                         }
                     }
                 }
-                Button(hasColor ? "Step-Color entfernen" : "Step-Color aktivieren") {
+                Button(l10n.t(hasColor ? "step.ctxRemoveColor" : "step.ctxAddColor")) {
                     store.bridge.setStepColor(!hasColor, forTrack: trackIdx, step: absStep)
                     store.refreshSnapshots()
                 }
-                Button("Shift Timing auf 0% zurücksetzen") {
+                Button(l10n.t("step.ctxResetShift")) {
                     store.bridge.setStepShiftTiming(0, forTrack: trackIdx, step: absStep)
                     store.refreshSnapshots()
                 }

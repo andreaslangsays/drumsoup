@@ -4,6 +4,7 @@ import AppKit
 public struct DrumSoupMainView: View {
     @ObservedObject public var store: DrumSoupStore
     @StateObject public var keyboard = DrumSoupKeyboardController()
+    @ObservedObject private var l10n = LocalizationManager.shared
     @State private var showSettingsSheet: Bool = false
 
     public init(store: DrumSoupStore) {
@@ -87,7 +88,7 @@ public struct DrumSoupMainView: View {
                     .font(.system(size: 15, weight: .heavy, design: .rounded))
                     .foregroundColor(.white.opacity(0.86))
 
-                Text("v0.2.0 · AUv3")
+                Text("v0.3.0 · AUv3")
                     .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                     .foregroundColor(DSTheme.textMuted)
                     .padding(.top, 2)
@@ -95,8 +96,8 @@ public struct DrumSoupMainView: View {
 
             // Live Pattern Telemetry Pills
             HStack(spacing: 5) {
-                badgePill("BANK \(store.bankLetter(store.activeBank))-\(store.activePattern + 1)", color: DSTheme.ledBlue)
-                badgePill("\(store.patternSnapshot.length) STEPS", color: DSTheme.textPrimary)
+                badgePill(l10n.t("header.bankBadge", store.bankLetter(store.activeBank), store.activePattern + 1), color: DSTheme.ledBlue)
+                badgePill(l10n.t("header.stepsBadge", store.patternSnapshot.length), color: DSTheme.textPrimary)
                 badgePill(timeDivLabel(store.patternSnapshot.timeDivision), color: DSTheme.textSecondary)
                 if store.patternSnapshot.polyrhythm {
                     badgePill("POLY", color: DSTheme.ledPurple)
@@ -105,7 +106,7 @@ public struct DrumSoupMainView: View {
 
             Spacer()
 
-            // Parameter-Lock Pill (Ä)
+            // Parameter-Lock Pill
             Button {
                 store.togglePLockModeForFocusedStep()
             } label: {
@@ -114,7 +115,7 @@ public struct DrumSoupMainView: View {
                         .fill(store.activePLockStepIndex != nil ? DSTheme.ledCyanPLock : Color.white.opacity(0.22))
                         .frame(width: 7, height: 7)
                         .shadow(color: store.activePLockStepIndex != nil ? DSTheme.ledCyanPLock : .clear, radius: 4)
-                    Text("P-LOCK")
+                    Text(l10n.t("header.plock"))
                         .font(.system(size: 9.5, weight: .black, design: .monospaced))
                     KeycapBadge(keyboard.keyLabel(for: .togglePLock),
                                 accent: store.activePLockStepIndex != nil ? DSTheme.ledCyanPLock : DSTheme.textSecondary)
@@ -142,10 +143,10 @@ public struct DrumSoupMainView: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text("FOKUS")
+                    Text(l10n.t("header.focus"))
                         .font(.system(size: 8.5, weight: .bold, design: .monospaced))
                         .foregroundColor(DSTheme.textMuted)
-                    Text(store.focusZone.rawValue)
+                    Text(store.focusZone.localizedName(l10n))
                         .font(.system(size: 9.5, weight: .bold))
                         .foregroundColor(DSTheme.focusGold)
                     KeycapBadge("⇥", accent: DSTheme.focusGold)
@@ -160,14 +161,16 @@ public struct DrumSoupMainView: View {
             }
             .buttonStyle(.plain)
 
-            // QWERTZ Capture Toggle Pill
+            // Keyboard Capture Toggle Pill (shows active layout short code, e.g. DE / EN)
             Button {
                 store.keyboardCaptureEnabled.toggle()
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: store.keyboardCaptureEnabled ? "keyboard.fill" : "keyboard")
                         .font(.system(size: 10.5))
-                    Text(store.keyboardCaptureEnabled ? "QWERTZ AN" : "QWERTZ AUS")
+                    Text(store.keyboardCaptureEnabled
+                         ? l10n.t("header.keysOn", keyboard.activeLayoutShortCode)
+                         : l10n.t("header.keysOff"))
                         .font(.system(size: 9.5, weight: .black, design: .monospaced))
                 }
                 .foregroundColor(store.keyboardCaptureEnabled ? .black : DSTheme.textSecondary)
@@ -182,16 +185,16 @@ public struct DrumSoupMainView: View {
                 )
             }
             .buttonStyle(.plain)
-            .help("Aktiviert/deaktiviert die QWERTZ-Tastatursteuerung (im DAW-Betrieb bei Bedarf umschalten)")
+            .help(l10n.t("header.keysTooltip"))
 
-            // Settings & Key-Learn Button
+            // Settings, Language & Key-Learn Button
             Button {
                 showSettingsSheet = true
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "slider.horizontal.3")
                         .font(.system(size: 10.5))
-                    Text("KEY-LEARN")
+                    Text(l10n.t("header.setup"))
                         .font(.system(size: 9.5, weight: .black, design: .monospaced))
                 }
                 .foregroundColor(.white)
@@ -218,22 +221,22 @@ public struct DrumSoupMainView: View {
         return HStack(spacing: 10) {
             Image(systemName: "lock.fill")
                 .foregroundColor(DSTheme.ledCyanPLock)
-            Text("PARAMETER-LOCK: \(trackName.uppercased()) · STEP \(stepIndex + 1)")
+            Text(l10n.t("plock.bannerTitle", trackName.uppercased(), stepIndex + 1))
                 .font(.system(size: 10.5, weight: .black, design: .monospaced))
                 .foregroundColor(DSTheme.ledCyanPLock)
-            Text("(\(stepSnap.plocks.count) gelockt · Repeat ×\(stepSnap.stepRepeat) · Shift \(stepSnap.shiftTiming)%)")
+            Text(l10n.t("plock.bannerInfo", stepSnap.plocks.count, stepSnap.stepRepeat, stepSnap.shiftTiming))
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundColor(DSTheme.textPrimary)
 
             Spacer()
 
-            Button("P-Locks löschen") {
+            Button(l10n.t("plock.clearAll")) {
                 store.bridge.clearStepPLocks(forTrack: trackIdx, step: stepIndex)
                 store.refreshSnapshots()
             }
             .font(.system(size: 10, weight: .semibold))
 
-            Button("Fertig (Ä / Esc)") {
+            Button(l10n.t("plock.done", keyboard.keyLabel(for: .togglePLock))) {
                 store.pLockEditingStep = nil
                 store.heldStepForEdit = nil
             }
@@ -252,12 +255,12 @@ public struct DrumSoupMainView: View {
     // MARK: - Song Chain Bar
     private var songChainBar: some View {
         HStack(spacing: 8) {
-            Text("SONG \(store.activeSong + 1)")
+            Text(l10n.t("song.title", store.activeSong + 1))
                 .font(.system(size: 10.5, weight: .black, design: .monospaced))
                 .foregroundColor(DSTheme.ledPurple)
 
             if store.currentSongEntries.isEmpty {
-                Text("Leer — Rec (R) drücken & Patterns im Ptrn-Modus verketten")
+                Text(l10n.t("song.emptyHint", keyboard.keyLabel(for: .record)))
                     .font(.system(size: 10.5))
                     .foregroundColor(DSTheme.textSecondary)
             } else {
@@ -286,13 +289,20 @@ public struct DrumSoupMainView: View {
 
     // MARK: - Footer Status Strip
     private var footerStatusBar: some View {
-        HStack(spacing: 12) {
+        let padStart = keyboard.keyLabel(for: .padKick)
+        let padEnd = keyboard.keyLabel(for: .padFM)
+        let pLockKey = keyboard.keyLabel(for: .togglePLock)
+        let bannerText = store.statusBanner.isEmpty
+            ? l10n.t("footer.ready", padStart, padEnd, pLockKey)
+            : store.statusBanner
+
+        return HStack(spacing: 12) {
             HStack(spacing: 6) {
                 Circle()
                     .fill(store.isPlaying ? DSTheme.ledGreen : DSTheme.textMuted)
                     .frame(width: 6, height: 6)
                     .shadow(color: store.isPlaying ? DSTheme.ledGreen : .clear, radius: 4)
-                Text(store.statusBanner)
+                Text(bannerText)
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundColor(DSTheme.textPrimary)
                     .lineLimit(1)
@@ -301,7 +311,7 @@ public struct DrumSoupMainView: View {
 
             Spacer()
 
-            Text("PADS A–Ö (⇧Accent · ⌥Color · ⌃Select) · ⇥ Fokus · ←/→/↑/↓ Steuern · 1–8 / ⌥1–8 Steps · Ä P-Lock")
+            Text(l10n.t("footer.hints", padStart, padEnd, pLockKey))
                 .font(.system(size: 9, weight: .medium, design: .monospaced))
                 .foregroundColor(DSTheme.textMuted)
                 .lineLimit(1)

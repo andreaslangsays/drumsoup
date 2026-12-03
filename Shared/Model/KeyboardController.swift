@@ -48,44 +48,13 @@ public enum KeyboardAction: String, CaseIterable, Codable, Identifiable {
 
     public var id: String { rawValue }
 
-    public var displayName: String {
-        switch self {
-        case .padKick:             return "Pad 1: Kick"
-        case .padSnare1:           return "Pad 2: Snare 1"
-        case .padSnare2:           return "Pad 3: Snare 2"
-        case .padTomHi:            return "Pad 4: Tom Hi"
-        case .padTomLow:           return "Pad 5: Tom Low"
-        case .padCymbal:           return "Pad 6: Cymbal"
-        case .padCowbell:          return "Pad 7: Cowbell"
-        case .padClosedHat:        return "Pad 8: Closed Hat"
-        case .padOpenHat:          return "Pad 9: Open Hat"
-        case .padFM:               return "Pad 10: FM Drum"
-        case .playPause:           return "Play / Pause"
-        case .stop:                return "Stop (3× All Notes Off)"
-        case .record:              return "Record (Shift = Unquant.)"
-        case .tapTempo:            return "Tap Tempo"
-        case .modeStep:            return "Modus: Step"
-        case .modeAccent:          return "Modus: Accent"
-        case .modeColor:           return "Modus: Color (Shift = Lock)"
-        case .modePattern:         return "Modus: Pattern"
-        case .modeBank:            return "Modus: Bank"
-        case .modeSong:            return "Modus: Song"
-        case .toggleMute:          return "Mute (Shift = Clear)"
-        case .toggleSolo:          return "Solo (Shift = Clear)"
-        case .toggleMetronome:     return "Metronom An/Aus"
-        case .toggleDistortion:    return "Distortion An/Aus"
-        case .stepGroupPrev:       return "Step-Gruppe <<"
-        case .stepGroupNext:       return "Step-Gruppe >> (Shift = Extend)"
-        case .togglePatternFollow: return "Pattern Follow (Shift = Copy)"
-        case .toggleRollerLooper:  return "Roller ↔ Looper (Shift = Poly)"
-        case .strip1_4:            return "Touch-Strip 1/4 (Repeat 1)"
-        case .strip1_8:            return "Touch-Strip 1/8 (Repeat 2)"
-        case .strip1_16:           return "Touch-Strip 1/16 (Repeat 3)"
-        case .strip1_32:           return "Touch-Strip 1/32 (Repeat 4)"
-        case .holdLastStep:        return "Last Step"
-        case .toggleErase:         return "Erase / P-Lock Reset"
-        case .togglePLock:         return "Parameter-Lock Modus"
-        }
+    public var localizationKey: String {
+        "action.\(rawValue)"
+    }
+
+    @MainActor
+    public func localizedName(_ l10n: LocalizationManager = .shared) -> String {
+        l10n.t(localizationKey)
     }
 
     public var padInstrument: DrumSoupInstrumentID? {
@@ -122,7 +91,7 @@ public enum KeyboardAction: String, CaseIterable, Codable, Identifiable {
 }
 
 public struct KeyToken: Codable, Hashable, Equatable {
-    public let value: String // e.g. "a", "ö", "space", "return", "backspace"
+    public let value: String
 
     public init(_ value: String) {
         self.value = value.lowercased()
@@ -140,71 +109,124 @@ public struct KeyToken: Codable, Hashable, Equatable {
     }
 }
 
+public struct KeyboardLayoutDefinition: Codable, Identifiable, Hashable {
+    public let id: String
+    public let name: String
+    public let shortCode: String
+    public let languageCode: String
+    public let keyCodeFallbacks: [String: String]?
+    public let bindings: [String: String]
+
+    public func parsedBindings() -> [KeyboardAction: KeyToken] {
+        var result: [KeyboardAction: KeyToken] = [:]
+        for (k, v) in bindings {
+            if let action = KeyboardAction(rawValue: k) {
+                result[action] = KeyToken(v)
+            }
+        }
+        return result
+    }
+
+    public func parsedKeyCodeFallbacks() -> [UInt16: String] {
+        var map: [UInt16: String] = [:]
+        if let raw = keyCodeFallbacks {
+            for (k, v) in raw {
+                if let code = UInt16(k) {
+                    map[code] = v.lowercased()
+                }
+            }
+        }
+        return map
+    }
+}
+
 @MainActor
 public final class DrumSoupKeyboardController: ObservableObject {
 
-    private static let userDefaultsKey = "DrumSoup.QWERTZKeyBindings.v1"
+    private static let selectedLayoutKey = "DrumSoup.SelectedKeyLayout.v2"
+    private static let overridesKeyPrefix = "DrumSoup.KeyOverrides.v2."
 
+    @Published public private(set) var availableLayouts: [KeyboardLayoutDefinition] = []
+    @Published public var selectedLayoutID: String = "de-qwertz"
     @Published public var bindings: [KeyboardAction: KeyToken] = [:]
     @Published public var learningAction: KeyboardAction? = nil
     @Published public var lastPressedKeyLabel: String = ""
 
+    private var layoutsByID: [String: KeyboardLayoutDefinition] = [:]
+    private var activeFallbacks: [UInt16: String] = [:]
     private var activeHeldStripSegments: Set<Int> = []
 
     public init() {
-        loadBindings()
+        loadBundledLayouts()
+        let savedLayout = UserDefaults.standard.string(forKey: Self.selectedLayoutKey)
+        let initialID: String
+        if let saved = savedLayout, layoutsByID[saved] != nil {
+            initialID = saved
+        } else if let localeDefault = LocalizationManager.shared.activeLocaleMeta?.defaultKeyLayout,
+                  layoutsByID[localeDefault] != nil {
+            initialID = localeDefault
+        } else if layoutsByID["de-qwertz"] != nil {
+            initialID = "de-qwertz"
+        } else {
+            initialID = availableLayouts.first?.id ?? "de-qwertz"
+        }
+        selectLayout(initialID, persist: false)
     }
 
-    public static func defaultGermanQWERTZBindings() -> [KeyboardAction: KeyToken] {
-        return [
-            // Home Row: All 10 Drum Instruments directly playable!
-            .padKick:             KeyToken("a"),
-            .padSnare1:           KeyToken("s"),
-            .padSnare2:           KeyToken("d"),
-            .padTomHi:            KeyToken("f"),
-            .padTomLow:           KeyToken("g"),
-            .padCymbal:           KeyToken("h"),
-            .padCowbell:          KeyToken("j"),
-            .padClosedHat:        KeyToken("k"),
-            .padOpenHat:          KeyToken("l"),
-            .padFM:               KeyToken("ö"),
-
-            // Transport
-            .playPause:           KeyToken("space"),
-            .stop:                KeyToken("return"),
-            .record:              KeyToken("r"),
-            .tapTempo:            KeyToken("t"),
-
-            // Modes & Performance (Bottom Row)
-            .modeStep:            KeyToken("y"),
-            .modeAccent:          KeyToken("x"),
-            .modeColor:           KeyToken("c"),
-            .modePattern:         KeyToken("v"),
-            .modeBank:            KeyToken("b"),
-            .modeSong:            KeyToken("n"),
-            .toggleMute:          KeyToken("m"),
-            .toggleSolo:          KeyToken(","),
-            .toggleMetronome:     KeyToken("."),
-            .toggleDistortion:    KeyToken("-"),
-
-            // Pattern & Touch-Strip (Top Row)
-            .stepGroupPrev:       KeyToken("q"),
-            .stepGroupNext:       KeyToken("w"),
-            .togglePatternFollow: KeyToken("e"),
-            .toggleRollerLooper:  KeyToken("z"),
-            .strip1_4:            KeyToken("u"),
-            .strip1_8:            KeyToken("i"),
-            .strip1_16:           KeyToken("o"),
-            .strip1_32:           KeyToken("p"),
-            .holdLastStep:        KeyToken("ü"),
-            .toggleErase:         KeyToken("backspace"),
-            .togglePLock:         KeyToken("ä")
-        ]
+    public var activeLayout: KeyboardLayoutDefinition? {
+        layoutsByID[selectedLayoutID]
     }
 
-    public func loadBindings() {
-        var merged = Self.defaultGermanQWERTZBindings()
-        if let data = UserDefaults.standard.data(forKey: Self.userDefaultsKey),
+    public var activeLayoutShortCode: String {
+        activeLayout?.shortCode ?? "KEY"
+    }
+
+    public func loadBundledLayouts() {
+        var loaded: [String: KeyboardLayoutDefinition] = [:]
+        let bundle = LocalizationManager.resourceBundle
+        if let dir = bundle.url(forResource: "KeyLayouts", withExtension: nil),
+           let files = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            for file in files where file.pathExtension.lowercased() == "json" {
+                if let data = try? Data(contentsOf: file),
+                   let def = try? JSONDecoder().decode(KeyboardLayoutDefinition.self, from: data) {
+                    loaded[def.id] = def
+                }
+            }
+        }
+
+        // Built-in safety fallbacks if bundle lookup fails in unusual host contexts
+        if loaded["de-qwertz"] == nil {
+            loaded["de-qwertz"] = Self.builtinGermanQWERTZ()
+        }
+        if loaded["en-qwerty"] == nil {
+            loaded["en-qwerty"] = Self.builtinEnglishQWERTY()
+        }
+
+        layoutsByID = loaded
+        availableLayouts = loaded.values.sorted { lhs, rhs in
+            let order: [String: Int] = ["de-qwertz": 0, "en-qwerty": 1]
+            let lo = order[lhs.id] ?? 10
+            let ro = order[rhs.id] ?? 10
+            if lo != ro { return lo < ro }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+    }
+
+    public func selectLayout(_ layoutID: String, persist: Bool = true) {
+        guard let def = layoutsByID[layoutID] else { return }
+        selectedLayoutID = layoutID
+        activeFallbacks = def.parsedKeyCodeFallbacks()
+        learningAction = nil
+        if persist {
+            UserDefaults.standard.set(layoutID, forKey: Self.selectedLayoutKey)
+        }
+        loadBindingsForActiveLayout()
+    }
+
+    public func loadBindingsForActiveLayout() {
+        var merged = activeLayout?.parsedBindings() ?? Self.builtinGermanQWERTZ().parsedBindings()
+        let key = Self.overridesKeyPrefix + selectedLayoutID
+        if let data = UserDefaults.standard.data(forKey: key),
            let decoded = try? JSONDecoder().decode([String: KeyToken].self, from: data) {
             for (k, v) in decoded {
                 if let action = KeyboardAction(rawValue: k) {
@@ -218,15 +240,17 @@ public final class DrumSoupKeyboardController: ObservableObject {
     public func saveBindings() {
         var raw: [String: KeyToken] = [:]
         for (k, v) in bindings { raw[k.rawValue] = v }
+        let key = Self.overridesKeyPrefix + selectedLayoutID
         if let data = try? JSONEncoder().encode(raw) {
-            UserDefaults.standard.set(data, forKey: Self.userDefaultsKey)
+            UserDefaults.standard.set(data, forKey: key)
         }
     }
 
     public func resetToDefaults() {
-        bindings = Self.defaultGermanQWERTZBindings()
+        let key = Self.overridesKeyPrefix + selectedLayoutID
+        UserDefaults.standard.removeObject(forKey: key)
+        bindings = activeLayout?.parsedBindings() ?? Self.builtinGermanQWERTZ().parsedBindings()
         learningAction = nil
-        saveBindings()
     }
 
     public func startLearning(_ action: KeyboardAction) {
@@ -242,7 +266,6 @@ public final class DrumSoupKeyboardController: ObservableObject {
     }
 
     public func assign(token: KeyToken, to action: KeyboardAction) {
-        // Remove duplicate assignment if another action used this key
         for (existingAction, existingToken) in bindings where existingToken == token && existingAction != action {
             bindings.removeValue(forKey: existingAction)
         }
@@ -251,9 +274,51 @@ public final class DrumSoupKeyboardController: ObservableObject {
         saveBindings()
     }
 
-    // MARK: - NSEvent Normalization (German macOS QWERTZ safe even with Option/Shift held!)
+    // MARK: - Builtin Fallbacks
 
-    public static func tokenFromEvent(_ event: NSEvent) -> KeyToken? {
+    private static func builtinGermanQWERTZ() -> KeyboardLayoutDefinition {
+        KeyboardLayoutDefinition(
+            id: "de-qwertz",
+            name: "Deutsch (QWERTZ)",
+            shortCode: "DE",
+            languageCode: "de",
+            keyCodeFallbacks: ["41": "ö", "39": "ä", "33": "ü", "43": ",", "47": ".", "44": "-"],
+            bindings: [
+                "padKick": "a", "padSnare1": "s", "padSnare2": "d", "padTomHi": "f", "padTomLow": "g",
+                "padCymbal": "h", "padCowbell": "j", "padClosedHat": "k", "padOpenHat": "l", "padFM": "ö",
+                "playPause": "space", "stop": "return", "record": "r", "tapTempo": "t",
+                "modeStep": "y", "modeAccent": "x", "modeColor": "c", "modePattern": "v", "modeBank": "b",
+                "modeSong": "n", "toggleMute": "m", "toggleSolo": ",", "toggleMetronome": ".", "toggleDistortion": "-",
+                "stepGroupPrev": "q", "stepGroupNext": "w", "togglePatternFollow": "e", "toggleRollerLooper": "z",
+                "strip1_4": "u", "strip1_8": "i", "strip1_16": "o", "strip1_32": "p",
+                "holdLastStep": "ü", "toggleErase": "backspace", "togglePLock": "ä"
+            ]
+        )
+    }
+
+    private static func builtinEnglishQWERTY() -> KeyboardLayoutDefinition {
+        KeyboardLayoutDefinition(
+            id: "en-qwerty",
+            name: "English (QWERTY)",
+            shortCode: "EN",
+            languageCode: "en",
+            keyCodeFallbacks: ["41": ";", "39": "'", "33": "[", "43": ",", "47": ".", "44": "/"],
+            bindings: [
+                "padKick": "a", "padSnare1": "s", "padSnare2": "d", "padTomHi": "f", "padTomLow": "g",
+                "padCymbal": "h", "padCowbell": "j", "padClosedHat": "k", "padOpenHat": "l", "padFM": ";",
+                "playPause": "space", "stop": "return", "record": "r", "tapTempo": "t",
+                "modeStep": "z", "modeAccent": "x", "modeColor": "c", "modePattern": "v", "modeBank": "b",
+                "modeSong": "n", "toggleMute": "m", "toggleSolo": ",", "toggleMetronome": ".", "toggleDistortion": "/",
+                "stepGroupPrev": "q", "stepGroupNext": "w", "togglePatternFollow": "e", "toggleRollerLooper": "y",
+                "strip1_4": "u", "strip1_8": "i", "strip1_16": "o", "strip1_32": "p",
+                "holdLastStep": "[", "toggleErase": "backspace", "togglePLock": "'"
+            ]
+        )
+    }
+
+    // MARK: - NSEvent Normalization (International Layout & Option-Modifier Safe!)
+
+    public func tokenFromEvent(_ event: NSEvent) -> KeyToken? {
         switch event.keyCode {
         case 49: return KeyToken("space")
         case 36, 76: return KeyToken("return")
@@ -267,55 +332,51 @@ public final class DrumSoupKeyboardController: ObservableObject {
         default: break
         }
 
-        // German QWERTZ umlaut/symbol physical keycodes (reliable even when Option modifier is held)
+        // First honor active layout's physical keycode fallback when Option is held (since macOS Option transforms symbols)
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if mods.contains(.option), let mapped = activeFallbacks[event.keyCode] {
+            return KeyToken(mapped)
+        }
+
+        // General international printable single character (supports DE/EN/ES/FR/IT/SV/PL letters & punctuation!)
         if let chars = event.charactersIgnoringModifiers?.lowercased(), !chars.isEmpty {
             let first = String(chars.prefix(1))
-            if first == "ö" || first == "ä" || first == "ü" || first == "," || first == "." || first == "-" {
-                return KeyToken(first)
-            }
-            if first.rangeOfCharacter(from: .alphanumerics) != nil {
+            if first.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0) }) {
                 return KeyToken(first)
             }
         }
 
-        // Fallback physical keycode map for German QWERTZ umlauts when Option transforms chars
-        switch event.keyCode {
-        case 41: return KeyToken("ö")
-        case 39: return KeyToken("ä")
-        case 33: return KeyToken("ü")
-        case 43: return KeyToken(",")
-        case 47: return KeyToken(".")
-        case 44: return KeyToken("-")
-        default: return nil
+        if let mapped = activeFallbacks[event.keyCode] {
+            return KeyToken(mapped)
         }
+        return nil
     }
 
     // MARK: - Key Down / Key Up Dispatch
 
     @discardableResult
     public func handleKeyDown(_ event: NSEvent, store: DrumSoupStore) -> Bool {
-        // Ignore Command shortcuts (let macOS Cmd+Q / Cmd+W / Cmd+S work normally, except Cmd+S saves pattern!)
+        let l10n = LocalizationManager.shared
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if mods.contains(.command) {
             if event.charactersIgnoringModifiers?.lowercased() == "s" {
                 store.bridge.saveCurrentPattern()
                 store.showDisplayText("SAV")
-                store.statusBanner = "Pattern \(store.bankLetter(store.activeBank))\(store.activePattern + 1) gespeichert (⌘S)"
+                store.statusBanner = l10n.t("status.patternSaved", store.bankLetter(store.activeBank), store.activePattern + 1)
                 return true
             }
             return false
         }
 
-        guard let token = Self.tokenFromEvent(event) else { return false }
+        guard let token = tokenFromEvent(event) else { return false }
 
-        // Key-Learn capture has top priority!
         if let learnTarget = learningAction {
             if token.value == "escape" {
                 cancelLearning()
                 return true
             }
             assign(token: token, to: learnTarget)
-            store.statusBanner = "Taste '\(token.label)' zugewiesen → \(learnTarget.displayName)"
+            store.statusBanner = l10n.t("status.keyAssigned", token.label, learnTarget.localizedName(l10n))
             return true
         }
 
@@ -326,7 +387,6 @@ public final class DrumSoupKeyboardController: ObservableObject {
         let ctrl = mods.contains(.control)
         lastPressedKeyLabel = token.label
 
-        // 1. Escape: exit overlays / modes cleanly
         if token.value == "escape" {
             store.pLockEditingStep = nil
             store.heldStepForEdit = nil
@@ -336,60 +396,49 @@ public final class DrumSoupKeyboardController: ObservableObject {
             store.colorLocked = false
             store.muteModeActive = false
             store.soloModeActive = false
-            store.statusBanner = "Modi zurückgesetzt"
+            store.statusBanner = l10n.t("status.modesReset")
             return true
         }
 
-        // 2. Tab: Cycle Focus Zone (Sound-Regler -> Steps 1-16 -> Global & Output)
         if token.value == "tab" {
             let zones = KeyboardFocusZone.allCases
             if let idx = zones.firstIndex(of: store.focusZone) {
                 let nextIdx = shift ? (idx - 1 + zones.count) % zones.count : (idx + 1) % zones.count
                 store.focusZone = zones[nextIdx]
                 store.focusedKnobIndex = 0
-                store.statusBanner = "Fokus: \(store.focusZone.rawValue) (←/→ wählen · ↑/↓ ändern · Ä: P-Lock)"
+                store.statusBanner = l10n.t("status.focusChanged", store.focusZone.localizedName(l10n), keyLabel(for: .togglePLock))
             }
             return true
         }
 
-        // 3. Arrow Navigation & Adjustment
         if token.value == "left" || token.value == "right" || token.value == "up" || token.value == "down" {
             return handleArrowKey(token.value, shift: shift, store: store)
         }
 
-        // 4. Number keys 1..8 (Direct Knob Select OR Step 1..8 / Option+1..8 = Steps 9..16!)
         if let digit = Int(token.value), digit >= 1 && digit <= 8 {
-            if store.focusZone == .stepBar || store.mode == .step || store.mode == .accent || store.mode == .pattern || store.mode == .bank || store.mode == .song {
-                if store.focusZone == .soundKnobs && !option {
-                    // Quick-select knob slot 1..8 in Sound-Regler focus!
-                    let specs = store.currentFocusableSpecs
-                    if digit - 1 < specs.count {
-                        store.focusedKnobIndex = digit - 1
-                        store.statusBanner = "Regler gewählt: \(specs[digit - 1].name) (↑/↓ zum Verstellen)"
-                        return true
-                    }
+            if store.focusZone == .soundKnobs && !option {
+                let specs = store.currentFocusableSpecs
+                if digit - 1 < specs.count {
+                    store.focusedKnobIndex = digit - 1
+                    store.statusBanner = l10n.t("status.knobSelected", specs[digit - 1].name)
+                    return true
                 }
-                let stepIdx = option ? (digit - 1 + 8) : (digit - 1)
-                store.focusedStepIndex = stepIdx
-                store.handleStepButton(stepIdx)
-                return true
             }
+            let stepIdx = option ? (digit - 1 + 8) : (digit - 1)
+            store.focusedStepIndex = stepIdx
+            store.handleStepButton(stepIdx)
             return true
         }
 
-        // 5. Look up mapped QWERTZ Action
         guard let action = bindings.first(where: { $0.value == token })?.key else {
             return false
         }
 
-        // Ignore key-repeat for drum triggers & toggles
         if event.isARepeat && (action.padInstrument != nil || action == .playPause || action == .stop || action == .record) {
             return true
         }
 
-        // 5a. Pad Trigger (A–Ö)
         if let inst = action.padInstrument {
-            // Note: Shift = Accent, Option = Color, Ctrl = Silent Track Select!
             store.handlePadPress(inst,
                                  velocity: shift ? 1.0 : 0.84,
                                  forceAccent: shift,
@@ -398,7 +447,6 @@ public final class DrumSoupKeyboardController: ObservableObject {
             return true
         }
 
-        // 5b. Non-Pad Actions
         switch action {
         case .playPause:
             store.togglePlayPause()
@@ -419,7 +467,7 @@ public final class DrumSoupKeyboardController: ObservableObject {
             if shift {
                 store.colorLocked.toggle()
                 store.colorHeld = false
-                store.statusBanner = store.colorLocked ? "Color-Lock AN" : "Color-Lock AUS"
+                store.statusBanner = l10n.t(store.colorLocked ? "status.colorLockOn" : "status.colorLockOff")
             } else if store.colorLocked {
                 store.colorLocked = false
             } else {
@@ -467,12 +515,12 @@ public final class DrumSoupKeyboardController: ObservableObject {
                 store.refreshSnapshots()
                 let poly = store.value(for: DSParamPolyrhythmOn) >= 0.5
                 store.showDisplayText(poly ? "PLY" : "STD")
-                store.statusBanner = poly ? "Polyrhythmus AN" : "Polyrhythmus AUS"
+                store.statusBanner = l10n.t(poly ? "status.polyOn" : "status.polyOff")
             } else {
                 store.toggleSwitchParameter(DSParamTouchStripMode, allowPLock: false)
                 let roller = store.value(for: DSParamTouchStripMode) >= 0.5
                 store.showDisplayText(roller ? "ROL" : "LOP")
-                store.statusBanner = roller ? "Touch-Strip: Roller" : "Touch-Strip: Looper"
+                store.statusBanner = l10n.t(roller ? "status.rollerMode" : "status.looperMode")
             }
         case .strip1_4:  engageStrip(1, store: store)
         case .strip1_8:  engageStrip(2, store: store)
@@ -480,7 +528,7 @@ public final class DrumSoupKeyboardController: ObservableObject {
         case .strip1_32: engageStrip(4, store: store)
         case .holdLastStep:
             store.lastStepHeld = true
-            store.statusBanner = "Last Step aktiv — Step wählen"
+            store.statusBanner = l10n.t("status.lastStepActive")
         case .toggleErase:
             if store.focusZone == .soundKnobs || store.focusZone == .globalGroove,
                let focusedPID = store.focusedParamID,
@@ -501,7 +549,7 @@ public final class DrumSoupKeyboardController: ObservableObject {
     @discardableResult
     public func handleKeyUp(_ event: NSEvent, store: DrumSoupStore) -> Bool {
         guard store.keyboardCaptureEnabled, learningAction == nil else { return false }
-        guard let token = Self.tokenFromEvent(event) else { return false }
+        guard let token = tokenFromEvent(event) else { return false }
         guard let action = bindings.first(where: { $0.value == token })?.key else { return false }
 
         if let inst = action.padInstrument {
@@ -544,16 +592,17 @@ public final class DrumSoupKeyboardController: ObservableObject {
     }
 
     private func handleArrowKey(_ dir: String, shift: Bool, store: DrumSoupStore) -> Bool {
+        let l10n = LocalizationManager.shared
         switch store.focusZone {
         case .soundKnobs, .globalGroove:
             let specs = store.currentFocusableSpecs
             guard !specs.isEmpty else { return true }
             if dir == "left" {
                 store.focusedKnobIndex = (store.focusedKnobIndex - 1 + specs.count) % specs.count
-                store.statusBanner = "Regler: \(specs[store.focusedKnobIndex].name)"
+                store.statusBanner = l10n.t("status.knobSelected", specs[store.focusedKnobIndex].name)
             } else if dir == "right" {
                 store.focusedKnobIndex = (store.focusedKnobIndex + 1) % specs.count
-                store.statusBanner = "Regler: \(specs[store.focusedKnobIndex].name)"
+                store.statusBanner = l10n.t("status.knobSelected", specs[store.focusedKnobIndex].name)
             } else {
                 let idx = max(0, min(specs.count - 1, store.focusedKnobIndex))
                 let spec = specs[idx]
@@ -579,19 +628,17 @@ public final class DrumSoupKeyboardController: ObservableObject {
             let absStep = store.currentStepGroup * 16 + store.focusedStepIndex
             let track = Int(store.selectedTrack.rawValue)
             if shift && (dir == "left" || dir == "right") {
-                // Shift Timing (-50% .. +50%) on focused step!
                 let curShift = store.patternSnapshot.tracks[track].steps[absStep].shiftTiming
                 let nextShift = max(-50, min(50, curShift + (dir == "right" ? 5 : -5)))
                 store.bridge.setStepShiftTiming(nextShift, forTrack: track, step: absStep)
                 store.refreshSnapshots()
                 store.showDisplayText("\(nextShift >= 0 ? "+" : "")\(nextShift)")
-                store.statusBanner = "Step \(absStep + 1) Shift Timing: \(nextShift)%"
+                store.statusBanner = l10n.t("status.shiftTiming", absStep + 1, nextShift)
             } else if dir == "left" {
                 store.focusedStepIndex = (store.focusedStepIndex + 15) % 16
             } else if dir == "right" {
                 store.focusedStepIndex = (store.focusedStepIndex + 1) % 16
             } else if dir == "up" {
-                // Step On -> Accent!
                 let st = store.patternSnapshot.tracks[track].steps[absStep]
                 if !st.active {
                     store.bridge.setStepActive(true, accent: false, forTrack: track, step: absStep)
@@ -600,7 +647,6 @@ public final class DrumSoupKeyboardController: ObservableObject {
                 }
                 store.refreshSnapshots()
             } else if dir == "down" {
-                // Accent -> Normal -> Off
                 let st = store.patternSnapshot.tracks[track].steps[absStep]
                 if st.accent {
                     store.bridge.setStepActive(true, accent: false, forTrack: track, step: absStep)
