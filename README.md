@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Shared/Resources/AppIcon-1024.png" width="128" height="128" alt="DrumSoup Impact App Icon">
+</p>
+
 # DrumSoup Impact
 
 > **Analog-modellierter Drum-Synthesizer, Groovebox-Sequenzer & AUv3-Instrument für macOS**  

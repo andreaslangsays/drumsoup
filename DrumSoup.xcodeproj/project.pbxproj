@@ -24,6 +24,7 @@
 		E3D25770B073C68082B4FF89 /* DrumSoupApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B76D36645B5BD4217037A5A8; };
 		B1F5C60F5081E0392326AE9F /* Locales in Resources */ = {isa = PBXBuildFile; fileRef = 9794B9A608341192E4E7CA2A; };
 		1099E59ED84829AE6A15DD63 /* KeyLayouts in Resources */ = {isa = PBXBuildFile; fileRef = D63DBAB9AAFF291F0EEE2AF1; };
+		5EA1D39247ECF34C5410E6E0 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 3C5BFD2C01DCA7B334FAD880; };
 		4777D45D3B1C12360B778E28 /* DrumSoupBridge.mm in Sources */ = {isa = PBXBuildFile; fileRef = D678127E2FDD097F26375B13; };
 		29693ECDA0D70B62782FE5DE /* DrumSoupParameterTree.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28CFA98DDD43560F819124FD; };
 		FC5B3719FF9E5EE655082500 /* DrumSoupAudioUnit.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F0C533C0FCD1CD1F689459; };
@@ -40,6 +41,7 @@
 		6E77A8D8B011DB298D0DCB6C /* DrumSoupMainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46F6B40CB4F05D4F1DE66CF7; };
 		79A1554F2EAEE8083D43E1B6 /* Locales in Resources */ = {isa = PBXBuildFile; fileRef = 9794B9A608341192E4E7CA2A; };
 		99133630963D473D1F323EF5 /* KeyLayouts in Resources */ = {isa = PBXBuildFile; fileRef = D63DBAB9AAFF291F0EEE2AF1; };
+		66F0797D9C05404AEC20D3D2 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 3C5BFD2C01DCA7B334FAD880; };
 		D56BD06B0564D31E44E4ACCB /* DrumSoupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E38D0DE15D92C0988E2A9B5E; };
 		8E046EABE990D6B750B69433 /* DrumSoupAU.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = CDDD51D8E221118F7197F52F; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -98,6 +100,7 @@
 		EDA1028ED98982CA2AB3E921 /* DrumSoupBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Shared/DSP/DrumSoupBridge.h"; sourceTree = "<group>"; };
 		9794B9A608341192E4E7CA2A /* Locales */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "Shared/Resources/Locales"; sourceTree = "<group>"; };
 		D63DBAB9AAFF291F0EEE2AF1 /* KeyLayouts */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "Shared/Resources/KeyLayouts"; sourceTree = "<group>"; };
+		3C5BFD2C01DCA7B334FAD880 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = "DrumSoupApp/AppIcon.icns"; sourceTree = "<group>"; };
 		2905215D867B3B34B4E646E3 /* StandaloneAudioHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DrumSoupApp/StandaloneAudioHost.swift"; sourceTree = "<group>"; };
 		B76D36645B5BD4217037A5A8 /* DrumSoupApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DrumSoupApp/DrumSoupApp.swift"; sourceTree = "<group>"; };
 		048AE90F2C9761595DD47109 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "DrumSoupApp/Info.plist"; sourceTree = "<group>"; };
@@ -157,6 +160,7 @@
 				EDA1028ED98982CA2AB3E921 /* Shared/DSP/DrumSoupBridge.h */,
 				9794B9A608341192E4E7CA2A /* Shared/Resources/Locales */,
 				D63DBAB9AAFF291F0EEE2AF1 /* Shared/Resources/KeyLayouts */,
+				3C5BFD2C01DCA7B334FAD880 /* DrumSoupApp/AppIcon.icns */,
 				2905215D867B3B34B4E646E3 /* DrumSoupApp/StandaloneAudioHost.swift */,
 				B76D36645B5BD4217037A5A8 /* DrumSoupApp/DrumSoupApp.swift */,
 				048AE90F2C9761595DD47109 /* DrumSoupApp/Info.plist */,
@@ -268,6 +272,7 @@
 			files = (
 				B1F5C60F5081E0392326AE9F,
 				1099E59ED84829AE6A15DD63,
+				5EA1D39247ECF34C5410E6E0,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -277,6 +282,7 @@
 			files = (
 				79A1554F2EAEE8083D43E1B6,
 				99133630963D473D1F323EF5,
+				66F0797D9C05404AEC20D3D2,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

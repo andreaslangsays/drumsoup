@@ -57,6 +57,7 @@ AU_META = [
 SHARED_RESOURCES = [
     ("Shared/Resources/Locales", "folder"),
     ("Shared/Resources/KeyLayouts", "folder"),
+    ("DrumSoupApp/AppIcon.icns", "image.icns"),
 ]
 
 TEST_SOURCES = [
