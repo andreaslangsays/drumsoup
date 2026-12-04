@@ -120,22 +120,26 @@ Both UI languages and keyboard layouts are **auto-discovered** at startup from b
 2. **New Keyboard Layout**: copy `Shared/Resources/KeyLayouts/en-qwerty.json` to e.g. `Shared/Resources/KeyLayouts/fr-azerty.json` or `es-qwerty.json`, adjust `id`, `name`, `shortCode`, `keyCodeFallbacks` (for macOS Option-modifier safety), and `bindings`.
 3. Rebuild — the new language and layout appear automatically in **Setup & Keys**!
 
-### macOS Universal installers
+### macOS installers
 
-Both packages contain native `arm64` and `x86_64` binaries for macOS 14 or later.
+All packages require macOS 14 or later. Universal packages contain both `arm64` and `x86_64`. Apple Silicon packages contain only `arm64`. Both downloads in a row use the same installation path.
 
-| Package | Installs |
-| --- | --- |
-| [DrumSoup Impact 0.3.0 — Standalone + AUv3](dist/DrumSoup-Impact-0.3.0-macOS-local.pkg) | The app and its embedded Audio Unit in `/Applications`. Open the app once before launching your DAW. |
-| [DrumSoup Impact 0.3.0 — VST3](dist/DrumSoup-Impact-VST3-0.3.0-macOS-local.pkg) | The VST3 instrument in `/Library/Audio/Plug-Ins/VST3/`. Rescan plug-ins in your host. |
+| Format | Universal | Apple Silicon only |
+| --- | --- | --- |
+| Standalone + AUv3 | [Download](dist/DrumSoup-Impact-0.3.0-macOS-local.pkg) | [Download](dist/DrumSoup-Impact-0.3.0-macOS-arm64-local.pkg) |
+| VST3 | [Download](dist/DrumSoup-Impact-VST3-0.3.0-macOS-local.pkg) | [Download](dist/DrumSoup-Impact-VST3-0.3.0-macOS-arm64-local.pkg) |
+
+Open the installed app once before launching your AU host. For VST3, rescan your host’s plug-ins after installation.
 
 The linked packages are unsigned development installers. For distribution, use a Developer ID–signed, notarized package.
 
 Build either development package from this checkout:
 
 ```bash
-./Scripts/build_installer.sh --local --au
-./Scripts/build_installer.sh --local --vst3
+./Scripts/build_installer.sh --local --au --universal
+./Scripts/build_installer.sh --local --vst3 --universal
+./Scripts/build_installer.sh --local --au --arm64
+./Scripts/build_installer.sh --local --vst3 --arm64
 ```
 
 `./Scripts/install.sh` builds and opens the Standalone + AUv3 development package.
@@ -149,7 +153,7 @@ Set `DRUMSOUP_APPLICATION_IDENTITY` and `DRUMSOUP_INSTALLER_IDENTITY` to the ful
 ./Scripts/build_installer.sh --release --vst3
 ```
 
-The release script builds for Apple Silicon and Intel, signs the selected bundles with Hardened Runtime, signs the package, and submits it to Apple's notary service. It writes the release package to `dist/` after stapling and verification. Development packages have a `-macOS-local.pkg` suffix.
+The release script defaults to Universal. Pass `--arm64` as the third argument for an Apple Silicon package. The script signs the bundles with Hardened Runtime, signs the package, and submits it to Apple’s notary service. It writes the package to `dist/` after stapling and verification.
 
 #### Using in your DAW
 - **AUv3** — AU Instruments → DrumSoup → DrumSoup Impact.
@@ -290,22 +294,26 @@ Sowohl UI-Sprachen als auch Tastaturlayouts werden beim Start **automatisch** au
 2. **Neues Tastaturlayout**: Kopiere `Shared/Resources/KeyLayouts/en-qwerty.json` nach z. B. `Shared/Resources/KeyLayouts/fr-azerty.json` oder `es-qwerty.json` und passe `id`, `name`, `shortCode`, `keyCodeFallbacks` und `bindings` an.
 3. Neu bauen – Sprache und Layout erscheinen sofort automatisch unter **Setup & Tasten**!
 
-### Universal-Installer für macOS
+### macOS-Installer
 
-Beide Pakete enthalten native `arm64`- und `x86_64`-Binaries für macOS 14 oder neuer.
+Alle Pakete setzen macOS 14 oder neuer voraus. Die Universal-Pakete enthalten `arm64` und `x86_64`. Die Apple-Silicon-Pakete enthalten ausschließlich `arm64`. Beide Downloads einer Zeile verwenden denselben Installationspfad.
 
-| Paket | Installiert |
-| --- | --- |
-| [DrumSoup Impact 0.3.0 — Standalone + AUv3](dist/DrumSoup-Impact-0.3.0-macOS-local.pkg) | Die App und ihre eingebettete Audio Unit unter `/Applications`. Öffne DrumSoup einmal aus dem Programme-Ordner, bevor du deine DAW startest. |
-| [DrumSoup Impact 0.3.0 — VST3](dist/DrumSoup-Impact-VST3-0.3.0-macOS-local.pkg) | Das VST3-Instrument unter `/Library/Audio/Plug-Ins/VST3/`. Starte den Plug-in-Scan in deiner DAW neu. |
+| Format | Universal | Nur Apple Silicon |
+| --- | --- | --- |
+| Standalone + AUv3 | [Download](dist/DrumSoup-Impact-0.3.0-macOS-local.pkg) | [Download](dist/DrumSoup-Impact-0.3.0-macOS-arm64-local.pkg) |
+| VST3 | [Download](dist/DrumSoup-Impact-VST3-0.3.0-macOS-local.pkg) | [Download](dist/DrumSoup-Impact-VST3-0.3.0-macOS-arm64-local.pkg) |
+
+Öffne die installierte App einmal, bevor du deine AU-DAW startest. Starte für VST3 nach der Installation den Plug-in-Scan in deiner DAW neu.
 
 Die verlinkten Pakete sind unsignierte Entwicklungs-Installer. Verwende zur Weitergabe ein mit Developer ID signiertes und notarisiertes Paket.
 
 So baust du die Entwicklungspakete aus diesem Checkout:
 
 ```bash
-./Scripts/build_installer.sh --local --au
-./Scripts/build_installer.sh --local --vst3
+./Scripts/build_installer.sh --local --au --universal
+./Scripts/build_installer.sh --local --vst3 --universal
+./Scripts/build_installer.sh --local --au --arm64
+./Scripts/build_installer.sh --local --vst3 --arm64
 ```
 
 `./Scripts/install.sh` baut und öffnet das Entwicklungspaket für Standalone und AUv3.
@@ -319,7 +327,7 @@ Setze `DRUMSOUP_APPLICATION_IDENTITY` und `DRUMSOUP_INSTALLER_IDENTITY` auf die 
 ./Scripts/build_installer.sh --release --vst3
 ```
 
-Das Skript baut für Apple Silicon und Intel, signiert die ausgewählten Bundles mit Hardened Runtime, signiert das Paket und reicht es bei Apple zur Notarisierung ein. Es schreibt das Release-Paket nach dem Anheften und Prüfen des Tickets nach `dist/`. Entwicklungspakete haben die Endung `-macOS-local.pkg`.
+Das Skript baut standardmäßig Universal-Pakete. Für ein reines Apple-Silicon-Paket gib `--arm64` als drittes Argument an. Das Skript signiert die Bundles mit Hardened Runtime, signiert das Paket und reicht es bei Apple zur Notarisierung ein. Nach dem Anheften und Prüfen des Tickets schreibt es das Paket nach `dist/`.
 
 - **AUv3** — AU-Instrumente → DrumSoup → DrumSoup Impact.
 - **VST3** — DrumSoup Impact in der VST3-Instrumentenliste der DAW.

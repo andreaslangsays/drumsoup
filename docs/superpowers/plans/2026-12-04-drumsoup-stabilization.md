@@ -23,7 +23,23 @@
 
 - Xcode ran 23 XCTest cases with zero failures for each architecture on macOS 26.7.3. The Intel build executed under Rosetta.
 - Apple `auval` passed from native and translated host processes. Logic Pro listed DrumSoup and opened its AU editor during a separate registration smoke check.
+- The standalone AU host probe passed for `arm64` and `x86_64` under Rosetta. It loads the registered AU out of process through AVAudioEngine, requests its editor, checks the ten-bus layout, restores the master parameter and renders a kick at sample 128 in the mix and its isolated stem at 48 kHz. A snare produces silence on the kick stem.
+- At 48 kHz and 2.40 kHz oscillator frequency, the band-limited square wave reduced energy outside its five in-band odd harmonics from −13.76 dBc to −29.85 dBc. Relative to commit `d84da9b`, the RMS change across 20 deterministic single hits (ten voices, normal and Color, 8192 frames, velocity 0.9) ranged from −0.27 dB to 0.00 dB. This checks digital render behavior and level preservation. The hardware listening comparison remains open.
 - The Steinberg validator passed 47 tests on both native and translated hosts. CTest passed the portable DSP and SDK-host smoke tests, including the shared CoreMIDI packet parser.
 - Thread Sanitizer reported no races in the automated parallel DSP stress tests. The synthetic overload deliberately produced more commands than the bounded queue accepts. Render timing measurements depend on host load and are observations rather than latency guarantees.
-- Both development installers expand to universal bundles with valid local signatures and Hardened Runtime. The packages use macOS 14 as their minimum and are unsigned.
+- The Universal packages contain `arm64` and `x86_64`. The two additional Apple Silicon packages contain only `arm64` and declare only `arm64` in the Installer metadata. All four have a macOS 14 minimum, are unsigned as installer packages and contain locally signed bundles with Hardened Runtime. The packaged Apple Silicon builds passed the AU host probe and VST3 smoke test plus their respective validators.
 - Distribution signing and notarization require Developer ID identities and a notary profile. The DAW matrix still needs end-to-end sessions in two VST3 DAWs, physical Intel hardware, and clean-system installation. VoiceOver speech and listening comparisons against hardware remain open.
+
+
+### Repeat the installed AU host probe
+
+With the current AU registered, compile the standalone host for the architecture under test. On Apple Silicon, the Intel test requires Rosetta.
+
+```sh
+probe_dir="$(mktemp -d)"
+for architecture in arm64 x86_64; do
+    xcrun swiftc -parse-as-library DrumSoupTests/AUOfflineHost.swift \
+        -target "${architecture}-apple-macos14.0" -o "${probe_dir}/au-host-${architecture}"
+    arch "-${architecture}" "${probe_dir}/au-host-${architecture}"
+done
+```

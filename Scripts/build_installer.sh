@@ -2,17 +2,17 @@
 set -euo pipefail
 
 root_dir="$(cd "$(dirname "$0")/.." && pwd)"
-build_dir="${DRUMSOUP_BUILD_DIR:-${root_dir}/build}"
 dist_dir="${DRUMSOUP_DIST_DIR:-${root_dir}/dist}"
 mode="${1:---release}"
 variant="${2:---au}"
+architecture="${3:---universal}"
 
 usage() {
-    echo "Usage: $(basename "$0") [--release|--local] [--au|--vst3]" >&2
+    echo "Usage: $(basename "$0") [--release|--local] [--au|--vst3] [--universal|--arm64]" >&2
     echo "Release builds require DRUMSOUP_APPLICATION_IDENTITY, DRUMSOUP_INSTALLER_IDENTITY, and DRUMSOUP_NOTARY_PROFILE." >&2
 }
 
-if (( $# > 2 )); then
+if (( $# > 3 )); then
     usage
     exit 2
 fi
@@ -24,12 +24,29 @@ case "$mode" in
             usage
             exit 2
         fi
-        artifact_suffix="macOS"
+        local_suffix=""
         ;;
-    --local) artifact_suffix="macOS-local" ;;
+    --local) local_suffix="-local" ;;
     --help|-h) usage; exit 0 ;;
     *) usage; exit 2 ;;
 esac
+
+case "$architecture" in
+    --universal)
+        architectures="arm64 x86_64"
+        architecture_title="Apple Silicon and Intel"
+        artifact_suffix="macOS${local_suffix}"
+        default_build_dir="${root_dir}/build"
+        ;;
+    --arm64)
+        architectures="arm64"
+        architecture_title="Apple Silicon"
+        artifact_suffix="macOS-arm64${local_suffix}"
+        default_build_dir="${root_dir}/build/arm64"
+        ;;
+    *) usage; exit 2 ;;
+esac
+build_dir="${DRUMSOUP_BUILD_DIR:-${default_build_dir}}"
 
 mkdir -p "$build_dir" "$dist_dir"
 build_dir="$(cd "$build_dir" && pwd)"
@@ -49,14 +66,14 @@ case "$variant" in
         distribution="Distribution.xml"
         resources=(welcome.html conclusion.html icon.png)
         mkdir -p "${staging}/payload/Applications" "${staging}/scripts"
-        echo "Building DrumSoup App and AUv3 for Apple Silicon and Intel..." >&2
+        echo "Building DrumSoup App and AUv3 for ${architecture_title}..." >&2
         xcodebuild \
             -project "${root_dir}/DrumSoup.xcodeproj" \
             -scheme DrumSoup \
             -configuration Release \
             -destination 'generic/platform=macOS' \
             -derivedDataPath "$build_dir" \
-            'ARCHS=arm64 x86_64' ONLY_ACTIVE_ARCH=NO ENABLE_HARDENED_RUNTIME=YES \
+            "ARCHS=${architectures}" ONLY_ACTIVE_ARCH=NO ENABLE_HARDENED_RUNTIME=YES \
             build >&2
         ditto "${build_dir}/Build/Products/Release/DrumSoup.app" "${staging}/payload/${app_relative}"
         bundles=("${staging}/payload/${au_relative}" "${staging}/payload/${app_relative}")
@@ -70,15 +87,15 @@ case "$variant" in
         package_id="com.drumsoup.impact.vst3.pkg"
         distribution="VST3Distribution.xml"
         resources=(vst3-welcome.html icon.png)
-        echo "Building DrumSoup VST3 for Apple Silicon and Intel..." >&2
+        echo "Building DrumSoup VST3 for ${architecture_title}..." >&2
         vst3_build_dir="${DRUMSOUP_VST3_BUILD_DIR:-${build_dir}/vst3}"
         sdk_option=()
         if [[ -n "${DRUMSOUP_VST3_SDK_ROOT:-}" ]]; then
             sdk_option=("-DDRUMSOUP_VST3_SDK_ROOT=${DRUMSOUP_VST3_SDK_ROOT}")
         fi
         cmake -S "$root_dir" -B "$vst3_build_dir" -G Xcode \
-            '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DDRUMSOUP_BUILD_VST3=ON \
-            -DSMTG_RUN_VST_VALIDATOR=ON \
+            "-DCMAKE_OSX_ARCHITECTURES=${architectures// /;}" -DDRUMSOUP_BUILD_VST3=ON \
+            -DSMTG_RUN_VST_VALIDATOR=ON -DSMTG_BUILD_UNIVERSAL_BINARY=OFF \
             ${sdk_option[@]+"${sdk_option[@]}"} >&2
         cmake --build "$vst3_build_dir" --config Release --target DrumSoupVST3 >&2
         mkdir -p "${staging}/payload/${vst3_relative%/*}"
@@ -109,11 +126,14 @@ for index in "${!bundles[@]}"; do
         echo "Version mismatch in ${bundle##*/}." >&2
         exit 1
     fi
-    architectures=" $(lipo -archs "${bundle}/Contents/MacOS/${executable}") "
-    if [[ "$architectures" != *" arm64 "* || "$architectures" != *" x86_64 "* ]]; then
-        echo "Missing required architecture in ${bundle##*/}." >&2
-        exit 1
-    fi
+    actual_architectures="$(lipo -archs "${bundle}/Contents/MacOS/${executable}")"
+    case "${architectures}:${actual_architectures}" in
+        "arm64:arm64"|"arm64 x86_64:arm64 x86_64"|"arm64 x86_64:x86_64 arm64") ;;
+        *)
+            echo "Expected ${architectures} in ${bundle##*/}, got ${actual_architectures}." >&2
+            exit 1
+            ;;
+    esac
     if [[ "$mode" == --release ]]; then
         entitlement_options=()
         if [[ -n "${entitlements[index]}" ]]; then
@@ -132,7 +152,8 @@ for resource in "${resources[@]}"; do
     cp "${root_dir}/Installer/${resource}" "${staging}/resources/"
 done
 cp "${root_dir}/LICENSE" "${staging}/resources/LICENSE"
-sed "s/@VERSION@/${version}/g" "${root_dir}/Installer/${distribution}" > "${staging}/Distribution.xml"
+sed -e "s/@VERSION@/${version}/g" -e "s/@ARCHITECTURES@/${architectures// /,}/g" \
+    "${root_dir}/Installer/${distribution}" > "${staging}/Distribution.xml"
 
 pkgbuild --analyze --root "${staging}/payload" "${staging}/components.plist" >&2
 plutil -replace 0.BundleIsRelocatable -bool NO "${staging}/components.plist"

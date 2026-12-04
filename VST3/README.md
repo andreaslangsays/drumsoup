@@ -43,17 +43,17 @@ ctest --test-dir build/core --output-on-failure
 
 ## Installer packages
 
-Build the universal VST3 package from the repository root.
+Build the Universal or Apple Silicon VST3 package from the repository root.
 
 ```sh
-./Scripts/build_installer.sh --local --vst3
+./Scripts/build_installer.sh --local --vst3 --universal
+./Scripts/build_installer.sh --local --vst3 --arm64
 ./Scripts/build_installer.sh --release --vst3
 ```
 
-The [development installer](../dist/DrumSoup-Impact-VST3-0.3.0-macOS-local.pkg)
-contains a locally signed plug-in in an unsigned package. The release
+The development installers for [Universal](../dist/DrumSoup-Impact-VST3-0.3.0-macOS-local.pkg) and [Apple Silicon](../dist/DrumSoup-Impact-VST3-0.3.0-macOS-arm64-local.pkg) contain a locally signed plug-in in an unsigned package. The release
 command requires the Developer ID identities and notary profile described
-in the [main README](../README.md#macos-universal-installers).
+in the [main README](../README.md#macos-installers).
 
 The distributed bundle carries the DrumSoup GPLv3 and Steinberg VST3 SDK
 MIT license texts.

@@ -3,7 +3,7 @@
     <title>DrumSoup Impact VST3 @VERSION@</title>
     <organization>com.drumsoup</organization>
     <domains enable_localSystem="true" enable_anywhere="false" enable_currentUserHome="false"/>
-    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <options customize="never" require-scripts="false" hostArchitectures="@ARCHITECTURES@"/>
     <volume-check script="true">
         <allowed-os-versions>
             <os-version min="14.0"/>

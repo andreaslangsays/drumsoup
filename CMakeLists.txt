@@ -29,6 +29,8 @@ enable_language(Swift)
 include(FetchContent)
 
 set(DRUMSOUP_VST3_SDK_ROOT "" CACHE PATH "Optional working copy of the pinned Steinberg VST3 SDK")
+# CMAKE_OSX_ARCHITECTURES selects the same slices for the SDK and the plugin.
+set(SMTG_BUILD_UNIVERSAL_BINARY OFF CACHE BOOL "Use the architecture list supplied by DrumSoup")
 set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "Do not install into the user plug-in directory")
 set(SMTG_ENABLE_VST3_PLUGIN_EXAMPLES OFF CACHE BOOL "")
 set(SMTG_ENABLE_VST3_HOSTING_EXAMPLES OFF CACHE BOOL "")

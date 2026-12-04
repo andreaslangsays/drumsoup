@@ -42,6 +42,32 @@ float peak(std::span<const float> audio) {
     return maximum;
 }
 
+void verifyBandlimitedSquare() {
+    // An integer FFT bin makes the five unaliased odd harmonics orthogonal.
+    constexpr int frames = 8192;
+    constexpr int bin = 409;
+    constexpr double step = double(bin) / frames;
+    std::array<double, 5> real{}, imag{};
+    double totalEnergy = 0;
+    for (int i = 0; i < frames; ++i) {
+        const double phase = std::fmod(step * i + 0.25, 1.0);
+        const double sample = bandlimitedSquare(phase, step);
+        totalEnergy += sample * sample;
+        for (size_t harmonic = 0; harmonic < real.size(); ++harmonic) {
+            const double angle = kTwoPi * (2 * harmonic + 1) * phase;
+            real[harmonic] += sample * std::cos(angle);
+            imag[harmonic] += sample * std::sin(angle);
+        }
+    }
+    double harmonicEnergy = 0;
+    for (size_t i = 0; i < real.size(); ++i) {
+        harmonicEnergy += 2 * (real[i] * real[i] + imag[i] * imag[i]) / frames;
+    }
+    const double aliasRatio = (totalEnergy - harmonicEnergy) / harmonicEnergy;
+    check(harmonicEnergy / frames > 0.75, "oscillator must retain its in-band harmonics");
+    check(aliasRatio < 0.004, "square wave alias energy must stay below -24 dBc near 2.4 kHz at 48 kHz");
+}
+
 void verifyOffsetsAndRamp() {
     auto engine = makeEngine();
     std::array<float, 1024> audio{};
@@ -280,6 +306,7 @@ void verifyConcurrentControlAndRender() {
 } // namespace
 
 int main() {
+    verifyBandlimitedSquare();
     verifyOffsetsAndRamp();
     verifyHostTime();
     verifyMicrotiming();
