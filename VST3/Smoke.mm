@@ -3,6 +3,7 @@
 
 #include "pluginterfaces/gui/iplugview.h"
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
+#include "pluginterfaces/vst/ivstprocesscontext.h"
 #include "public.sdk/source/vst/hosting/module.h"
 #include "public.sdk/source/vst/hosting/parameterchanges.h"
 #include "public.sdk/source/vst/hosting/eventlist.h"
@@ -81,6 +82,86 @@ bool testCoreMIDIPacketList() {
            hostPlaying:NO hostBPM:120 hostBeat:0 hostValid:NO];
     return [bridge padFlashCounter:0] == 1 && [bridge padFlashCounter:1] == 1 &&
         [bridge padFlashCounter:2] == 1 && [bridge getParameter:DSParamTouchStripSeg] == 4;
+}
+
+bool testOfflineRoutingAndCycle(IComponent& component, IAudioProcessor& processor) {
+    constexpr int frames = 1024;
+    constexpr int count = 10;
+    constexpr double rate = 48000;
+    ProcessSetup setup{kOffline, kSample32, frames, rate};
+    if (!require(processor.setupProcessing(setup) == kResultOk, "Offline setup failed")) return false;
+    for (int bus = 0; bus < count; ++bus) {
+        if (!require(component.activateBus(kAudio, kOutput, bus, true) == kResultOk, "Could not activate a stereo output")) return false;
+    }
+
+    std::array<std::array<float, frames>, count> left{}, right{};
+    std::array<std::array<Sample32*, 2>, count> channels{};
+    std::array<AudioBusBuffers, count> outputs{};
+    for (int bus = 0; bus < count; ++bus) {
+        channels[bus] = {left[bus].data(), right[bus].data()};
+        outputs[bus].numChannels = 2;
+        outputs[bus].channelBuffers32 = channels[bus].data();
+    }
+
+    ProcessData data;
+    data.processMode = kOffline;
+    data.numOutputs = count;
+    data.numSamples = frames;
+    data.outputs = outputs.data();
+    constexpr std::array<int, count> expectedBus{1, 2, 3, 4, 5, 6, 7, 8, 8, 9};
+    bool success = true;
+    for (int voice = 0; voice < count; ++voice) {
+        if (!require(component.setActive(true) == kResultOk && processor.setProcessing(true) == kResultOk,
+                     "Could not start offline rendering")) return false;
+        EventList notes;
+        Event hit{};
+        hit.type = Event::kNoteOnEvent;
+        hit.sampleOffset = 128;
+        hit.noteOn.pitch = static_cast<int16>(36 + voice);
+        hit.noteOn.velocity = 100.0f / 127.0f;
+        success &= require(notes.addEvent(hit) == kResultOk, "Could not queue an offline note");
+        data.inputEvents = &notes;
+        success &= require(processor.process(data) == kResultOk, "Offline render failed");
+        for (int bus = 0; bus < count; ++bus) {
+            const bool routed = bus == expectedBus[voice];
+            const float stemPeak = peak(left[bus], 0, frames);
+            if ((routed && stemPeak <= 0.01f) || (!routed && stemPeak != 0) ||
+                (routed && peak(left[bus], 0, 128) != 0) || left[bus] != right[bus] ||
+                outputs[bus].silenceFlags != (routed ? 0u : 3u)) {
+                std::cerr << "Unexpected offline output for MIDI note " << hit.noteOn.pitch << " on bus " << bus << '\n';
+                success = false;
+            }
+        }
+        success &= require(processor.setProcessing(false) == kResultOk && component.setActive(false) == kResultOk,
+                           "Could not stop offline rendering");
+    }
+
+    const FUnknownPtr<IProcessContextRequirements> requirements(&component);
+    constexpr uint32 required = IProcessContextRequirements::kNeedTransportState |
+        IProcessContextRequirements::kNeedProjectTimeMusic | IProcessContextRequirements::kNeedTempo;
+    success &= require(requirements && (requirements->getProcessContextRequirements() & required) == required,
+                       "Plugin did not request the host transport fields it uses");
+    if (!require(component.setActive(true) == kResultOk && processor.setProcessing(true) == kResultOk,
+                 "Could not start the transport test")) return false;
+    data.inputEvents = nullptr;
+    ProcessContext context{};
+    context.sampleRate = rate;
+    context.tempo = 120;
+    context.state = ProcessContext::kPlaying | ProcessContext::kTempoValid |
+        ProcessContext::kProjectTimeMusicValid | ProcessContext::kCycleActive | ProcessContext::kCycleValid;
+    context.cycleEndMusic = 0.25;
+    context.projectTimeMusic = 0.25 - frames * context.tempo / (60.0 * rate) * 2;
+    context.projectTimeSamples = static_cast<TSamples>(context.projectTimeMusic * 60.0 * rate / context.tempo);
+    data.processContext = &context;
+    success &= require(processor.process(data) == kResultOk && peak(left[1], 0, frames) == 0,
+                       "A mid-step start must not retrigger the kick");
+    context.projectTimeMusic = 0;
+    context.projectTimeSamples = 0;
+    success &= require(processor.process(data) == kResultOk && peak(left[1], 0, frames) > 0.1f,
+                       "Backward cycle jump must retrigger step zero at the next block");
+    success &= require(processor.setProcessing(false) == kResultOk && component.setActive(false) == kResultOk,
+                       "Could not stop the transport test");
+    return success;
 }
 
 bool testInstrument(IComponent& component, IAudioProcessor& processor, IEditController& controller) {
@@ -174,6 +255,7 @@ bool testInstrument(IComponent& component, IAudioProcessor& processor, IEditCont
             success &= require(editor->removed() == kResultOk && container.subviews.count == 0, "Could not detach the SwiftUI editor");
         }
     }
+    success &= testOfflineRoutingAndCycle(component, processor);
     return success;
 }
 
