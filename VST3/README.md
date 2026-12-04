@@ -43,6 +43,28 @@ cmake --build build/core
 ctest --test-dir build/core --output-on-failure
 ```
 
+## Route individual drums in Reason 14
+
+Add DrumSoup Impact as an instrument in Reason. Flip the Rack and unfold
+**Optional Inputs & Outputs** on the DrumSoup device. Right-click the left
+jack of an optional stereo pair and choose **Route to New Mixer Channel**
+(**Neuem Mixerkanal zuweisen** in German). Reason connects both jacks and
+leaves the main stereo mix on its original channel. Use the auxiliary mixer
+channels by themselves when you want independent drum stems.
+
+| Rack outputs | DrumSoup signal |
+| --- | --- |
+| 1/2 | Main mix |
+| 3/4 | Kick |
+| 5/6 | Snare 1 |
+| 7/8 | Snare 2 |
+| 9/10 | Tom Hi |
+| 11/12 | Tom Low |
+| 13/14 | Cymbal |
+| 15/16 | Cowbell |
+| 17/18 | Closed and open hi-hats |
+| 19/20 | FM Drum |
+
 ## Installer packages
 
 Build the Universal or Apple Silicon VST3 package from the repository root.
