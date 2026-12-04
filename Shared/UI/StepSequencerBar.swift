@@ -168,6 +168,11 @@ public struct StepSequencerBar: View {
                 .opacity(inLength || store.mode == .pattern || store.mode == .bank || store.mode == .song ? 1.0 : 0.36)
             }
             .buttonStyle(.plain)
+            .disabled(!canActivate(index))
+            .accessibilityIdentifier("sequencer-step-\(absStep + 1)")
+            .accessibilityLabel(accessibilityLabel(for: index, absoluteStep: absStep))
+            .accessibilityValue(accessibilityValue(for: stepSnap, inLength: inLength, selected: isPLockSelected))
+            .accessibilityAddTraits(isPLockSelected ? .isSelected : [])
             .contextMenu {
                 Button(isPLockSelected
                        ? l10n.t("step.ctxExitPLock")
@@ -177,8 +182,10 @@ public struct StepSequencerBar: View {
                 }
                 if hasPLocks {
                     Button(l10n.t("step.ctxClearPLocks", absStep + 1)) {
-                        store.bridge.clearStepPLocks(forTrack: trackIdx, step: absStep)
-                        store.refreshSnapshots()
+                        store.performUndoableEdit(l10n.t("step.ctxClearPLocks", absStep + 1)) {
+                            store.bridge.clearStepPLocks(forTrack: trackIdx, step: absStep)
+                            store.refreshSnapshots()
+                        }
                     }
                 }
                 Divider()
@@ -195,8 +202,10 @@ public struct StepSequencerBar: View {
                     store.refreshSnapshots()
                 }
                 Button(l10n.t("step.ctxResetShift")) {
-                    store.bridge.setStepShiftTiming(0, forTrack: trackIdx, step: absStep)
-                    store.refreshSnapshots()
+                    store.performUndoableEdit(l10n.t("step.ctxResetShift")) {
+                        store.bridge.setStepShiftTiming(0, forTrack: trackIdx, step: absStep)
+                        store.refreshSnapshots()
+                    }
                 }
             }
 
@@ -206,6 +215,47 @@ public struct StepSequencerBar: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }
+    }
+
+    private func canActivate(_ index: Int) -> Bool {
+        if store.shiftHeld { return Self.shiftSubLabels[index] != nil }
+        switch store.copyEraseMode {
+        case .eraseSelectBank, .copyBankSelectDest: return index < 4
+        case .eraseSelectPattern, .copyPatternSelectDest, .eraseSelectSong: return true
+        default: return store.mode != .bank || store.lastStepHeld || store.isColorModeActive || index < 4
+        }
+    }
+
+    private func accessibilityLabel(for index: Int, absoluteStep: Int) -> String {
+        if store.shiftHeld, let option = Self.shiftSubLabels[index] { return option }
+        switch store.copyEraseMode {
+        case .eraseSelectBank, .copyBankSelectDest: return l10n.t("a11y.bank", store.bankLetter(index))
+        case .eraseSelectPattern, .copyPatternSelectDest: return l10n.t("a11y.pattern", index + 1)
+        case .eraseSelectSong: return l10n.t("a11y.song", index + 1)
+        default: break
+        }
+        switch store.mode {
+        case .bank: return l10n.t("a11y.bank", store.bankLetter(index))
+        case .pattern: return l10n.t("a11y.pattern", index + 1)
+        case .song: return l10n.t("a11y.song", index + 1)
+        case .step, .accent: return l10n.t("a11y.step", absoluteStep + 1)
+        }
+    }
+
+    private func accessibilityValue(for step: DrumSoupStepSnapshot, inLength: Bool, selected: Bool) -> String {
+        switch store.mode {
+        case .bank, .pattern, .song: return ""
+        case .step, .accent: break
+        }
+        var state = [l10n.t(step.active ? "a11y.on" : "a11y.off")]
+        if !inLength { state.append(l10n.t("a11y.outsidePattern")) }
+        if step.accent { state.append(l10n.t("step.legendAccent")) }
+        if step.color { state.append(l10n.t("step.legendColor")) }
+        if !step.plocks.isEmpty { state.append(l10n.t("a11y.lockedParameters", step.plocks.count)) }
+        if step.stepRepeat > 1 { state.append(l10n.t("a11y.stepRepeat", step.stepRepeat)) }
+        if step.shiftTiming != 0 { state.append(l10n.t("a11y.stepShift", step.shiftTiming)) }
+        if selected { state.append(l10n.t("a11y.selected")) }
+        return state.joined(separator: ", ")
     }
 
     private func isShiftOptionLit(_ index: Int) -> Bool {

@@ -1,10 +1,12 @@
 # Xcode & macOS build artifacts
 build/
-dist/
+dist/*
 DerivedData/
 *.xcresult
 *.xcarchive
 *.pkg
+!dist/DrumSoup-Impact-[0-9]*-macOS-local.pkg
+!dist/DrumSoup-Impact-VST3-[0-9]*-macOS-local.pkg
 *.dmg
 
 # Xcode user state

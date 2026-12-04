@@ -18,6 +18,8 @@ static constexpr int kMaxSongEntries   = 16;
 static constexpr int kMaxPLocksPerStep = 8;
 
 struct PLockEntry {
+    bool operator==(const PLockEntry&) const = default;
+
     uint16_t paramID = 0xFFFF;
     float value = 0.0f;
 
@@ -25,6 +27,8 @@ struct PLockEntry {
 };
 
 struct StepEvent {
+    bool operator==(const StepEvent&) const = default;
+
     bool active = false;
     bool accent = false;
     bool color  = false;
@@ -36,7 +40,7 @@ struct StepEvent {
 
     void clearPLocks() {
         plockCount = 0;
-        for (auto& e : plocks) e.paramID = 0xFFFF;
+        plocks.fill({});
     }
 
     bool setPLock(DrumSoupParamID pid, float val) {
@@ -64,7 +68,7 @@ struct StepEvent {
                     plocks[j] = plocks[j + 1];
                 }
                 --plockCount;
-                plocks[plockCount].paramID = 0xFFFF;
+                plocks[plockCount] = {};
                 return true;
             }
         }
@@ -94,6 +98,8 @@ struct StepEvent {
 };
 
 struct TrackData {
+    bool operator==(const TrackData&) const = default;
+
     int32_t length = 16;          // 1..64 (used in Polyrhythm mode)
     float swing = 50.0f;          // 50..75
     bool swingCurrentTrack = false;
@@ -111,6 +117,8 @@ struct TrackData {
 };
 
 struct PatternData {
+    bool operator==(const PatternData&) const = default;
+
     int32_t length = 16; // 1..64
     DrumSoupTimeDivision timeDivision = DSTimeDiv1_16;
     bool polyrhythm = false;
@@ -179,11 +187,13 @@ struct PatternData {
 };
 
 struct SongEntry {
+    bool operator==(const SongEntry&) const = default;
     uint8_t bank = 0;    // 0..3
     uint8_t pattern = 0; // 0..15
 };
 
 struct SongData {
+    bool operator==(const SongData&) const = default;
     int32_t length = 0; // 0..16
     std::array<SongEntry, kMaxSongEntries> entries{};
 
@@ -194,6 +204,7 @@ struct SongData {
 };
 
 struct DeviceSettings {
+    bool operator==(const DeviceSettings&) const = default;
     DrumSoupSyncMode syncMode = DSSyncHost;
     bool globalBPM = true;
     bool waitToLoadPattern = true; // At End
@@ -251,13 +262,12 @@ inline double touchStripIntervalBeats(int seg) {
 }
 
 struct ScheduledTrigger {
-    bool active = false;
-    int32_t sampleOffset = 0; // remaining samples until trigger
+    uint64_t sampleOffset = 0;
+    uint64_t sequence = 0;
     int32_t instrument = 0;
     float velocity = 0.8f;
     bool accent = false;
     bool color = false;
-    bool hasPLocks = false;
     uint8_t plockCount = 0;
     std::array<PLockEntry, kMaxPLocksPerStep> plocks{};
 };

@@ -62,7 +62,7 @@ public final class StandaloneAudioHost: ObservableObject {
             engine.attach(node)
             engine.connect(node, to: engine.mainMixerNode, format: stereoFormat)
 
-            self.store = DrumSoupStore(audioUnit: drumAU)
+            self.store = DrumSoupStore(audioUnit: drumAU, standalone: true)
 
             try engine.start()
             self.isAudioRunning = true
@@ -80,25 +80,7 @@ public final class StandaloneAudioHost: ObservableObject {
 
         var inPort: MIDIPortRef = 0
         let status = MIDIInputPortCreateWithProtocol(client, "DrumSoupIn" as CFString, ._1_0, &inPort) { eventList, _ in
-            let unsafeList = UnsafePointer<MIDIEventList>(eventList)
-            var packet = unsafeList.pointee.packet
-            for _ in 0..<unsafeList.pointee.numPackets {
-                let word = packet.words.0
-                let msgType = (word >> 28) & 0xF
-                if msgType == 0x2 { // MIDI 1.0 Channel Voice UMP
-                    let statusByte = UInt8((word >> 16) & 0xFF)
-                    let data1 = UInt8((word >> 8) & 0xFF)
-                    let data2 = UInt8(word & 0xFF)
-                    let cmd = statusByte & 0xF0
-                    let ch = statusByte & 0x0F
-                    if cmd == 0x90 && data2 > 0 {
-                        bridge.sendMIDINote(onChannel: ch, note: data1, velocity: data2)
-                    } else if cmd == 0xB0 && (data1 == 120 || data1 == 123) {
-                        bridge.allNotesOff()
-                    }
-                }
-                packet = MIDIEventPacketNext(&packet).pointee
-            }
+            bridge.send(eventList: eventList)
         }
         guard status == noErr else { return }
         self.midiInputPort = inPort

@@ -40,16 +40,16 @@ public final class LocalizationManager: ObservableObject {
     }
 
     /// Resolves the bundle containing Shared/Resources/Locales & KeyLayouts
-    /// (works identically in Standalone App, AUv3 .appex inside DAWs, and XCTest).
+    /// The bridge class resides with the resources in the app, AUv3 and VST3 bundles.
     public static var resourceBundle: Bundle {
-        let auBundle = Bundle(for: DrumSoupAudioUnit.self)
-        if auBundle.url(forResource: "Locales", withExtension: nil) != nil {
-            return auBundle
+        let bundle = Bundle(for: DrumSoupEngineBridge.self)
+        if bundle.url(forResource: "Locales", withExtension: nil) != nil {
+            return bundle
         }
         if Bundle.main.url(forResource: "Locales", withExtension: nil) != nil {
             return Bundle.main
         }
-        return auBundle
+        return bundle
     }
 
     public func loadAllBundledLocales() {

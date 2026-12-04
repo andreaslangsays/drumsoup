@@ -68,15 +68,22 @@ public final class DrumSoupAudioUnit: AUAudioUnit {
         return [0, 2]
     }
 
+    public override func shouldChange(to format: AVAudioFormat, for bus: AUAudioUnitBus) -> Bool {
+        format.channelCount == 2 && format.commonFormat == .pcmFormatFloat32 &&
+            !format.isInterleaved && format.sampleRate.isFinite && (8_000...768_000).contains(format.sampleRate)
+    }
+
     public override func allocateRenderResources() throws {
-        // Validate channel counts match reported channelCapabilities ([0, 2])
+        let sr = _outputBuses.first?.format.sampleRate ?? 44100.0
         for bus in _outputBuses where bus.isEnabled {
-            if bus.format.channelCount != 2 {
+            guard shouldChange(to: bus.format, for: bus), bus.format.sampleRate == sr else {
                 throw NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioUnitErr_FormatNotSupported), userInfo: nil)
             }
         }
+        guard bridge.prepareMaximumFrames(maximumFramesToRender) else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioUnitErr_TooManyFramesToProcess), userInfo: nil)
+        }
         try super.allocateRenderResources()
-        let sr = _outputBuses.first?.format.sampleRate ?? 44100.0
         bridge.reset(withSampleRate: sr)
         for (idx, bus) in _outputBuses.enumerated() {
             bridge.setBusEnabled(idx == 0 ? true : bus.isEnabled, forBus: idx)
@@ -108,19 +115,24 @@ public final class DrumSoupAudioUnit: AUAudioUnit {
             return state
         }
         set {
-            super.fullState = newValue
-            if let dsState = newValue?["DrumSoupState"] as? [String: Any] {
-                bridge.importFullStateDictionary(dsState)
-                syncParameterTreeFromEngine()
+            if let state = newValue?["DrumSoupState"] {
+                guard let dictionary = state as? [String: Any],
+                      bridge.importFullStateDictionary(dictionary) else { return }
+                // The custom state is authoritative. Reapplying super's parameter values
+                // would also request bank/pattern changes and modify the restored pattern.
+                return
             }
+            super.fullState = newValue
         }
     }
 
-    public func syncParameterTreeFromEngine() {
-        for spec in DrumSoupParameterCatalog.allSpecs {
-            let v = bridge.getParameter(spec.id)
-            _parameterTree.parameter(withAddress: spec.address)?.value = v
-        }
+}
+
+extension DrumSoupAudioUnit: DrumSoupEditorBackend {}
+
+public extension DrumSoupStore {
+    convenience init(audioUnit: DrumSoupAudioUnit, standalone: Bool = false) {
+        self.init(backend: audioUnit, standalone: standalone)
     }
 }
 

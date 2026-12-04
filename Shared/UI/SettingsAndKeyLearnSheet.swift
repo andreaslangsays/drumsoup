@@ -1,3 +1,4 @@
+import Darwin
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -8,7 +9,18 @@ public struct SettingsAndKeyLearnSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedTab: Int = 0
-    @State private var importExportStatus: String? = nil
+    @State private var presetFeedback: PresetFeedback?
+    @State private var presetTransferInProgress = false
+
+    private enum PresetFileError: Error {
+        case notRegular
+        case tooLarge
+    }
+
+    private struct PresetFeedback {
+        let message: String
+        var isError = false
+    }
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -23,6 +35,7 @@ public struct SettingsAndKeyLearnSheet: View {
                     dismiss()
                 }
                 .keyboardShortcut(.escape, modifiers: [])
+                .disabled(presetTransferInProgress)
             }
             .padding(14)
             .background(DSTheme.panelBg)
@@ -51,8 +64,11 @@ public struct SettingsAndKeyLearnSheet: View {
                 .padding(14)
             }
         }
-        .frame(width: 710, height: 590)
+        .frame(minWidth: 620, idealWidth: 710, minHeight: 420, idealHeight: 540)
         .background(DSTheme.chassisBg)
+        .background(KeyEventCaptureView(store: store, keyboard: keyboard, scope: .keyLearn))
+        .interactiveDismissDisabled(presetTransferInProgress)
+        .onDisappear { keyboard.cancelLearning() }
     }
 
     // MARK: - Tab 0: Language, Keyboard Layout & Key-Learn
@@ -408,15 +424,23 @@ public struct SettingsAndKeyLearnSheet: View {
                             importPresetDialog()
                         }
                         Button(l10n.t("settings.loadFactory")) {
-                            store.resetFactoryPreset()
-                            importExportStatus = l10n.t("settings.factoryLoadedMsg")
+                            store.performUndoableEdit(l10n.t("settings.loadFactory")) {
+                                store.resetFactoryPreset()
+                            }
+                            presetFeedback = PresetFeedback(message: l10n.t("settings.factoryLoadedMsg"))
                         }
                     }
+                    .disabled(presetTransferInProgress)
 
-                    if let msg = importExportStatus {
-                        Text(msg)
+                    if presetTransferInProgress {
+                        ProgressView(l10n.t("settings.presetTransferProgress"))
+                            .controlSize(.small)
+                    }
+
+                    if let feedback = presetFeedback {
+                        Label(feedback.message, systemImage: feedback.isError ? "exclamationmark.triangle.fill" : "checkmark.circle")
                             .font(.system(size: 11))
-                            .foregroundColor(DSTheme.ledGreen)
+                            .foregroundColor(feedback.isError ? DSTheme.ledRed : DSTheme.ledGreen)
                     }
                 }
                 .padding(8)
@@ -434,13 +458,23 @@ public struct SettingsAndKeyLearnSheet: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "DrumSoup-Kit.drumsoup.json"
         panel.allowedContentTypes = [.json]
-        if panel.runModal() == .OK, let url = panel.url {
-            do {
-                let data = try store.exportPresetJSON()
-                try data.write(to: url)
-                importExportStatus = l10n.t("settings.presetSavedTo", url.lastPathComponent)
-            } catch {
-                importExportStatus = l10n.t("settings.presetSaveErr", error.localizedDescription)
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor in
+                presetFeedback = nil
+                presetTransferInProgress = true
+                defer { presetTransferInProgress = false }
+                do {
+                    let data = try store.exportPresetJSON()
+                    try await Task.detached(priority: .userInitiated) {
+                        let scoped = url.startAccessingSecurityScopedResource()
+                        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                        try data.write(to: url, options: .atomic)
+                    }.value
+                    presetFeedback = PresetFeedback(message: l10n.t("settings.presetSavedTo", url.lastPathComponent))
+                } catch {
+                    presetFeedback = PresetFeedback(message: l10n.t("settings.presetSaveErr", error.localizedDescription), isError: true)
+                }
             }
         }
     }
@@ -449,14 +483,53 @@ public struct SettingsAndKeyLearnSheet: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url {
-            do {
-                let data = try Data(contentsOf: url)
-                try store.importPresetJSON(data)
-                importExportStatus = l10n.t("settings.presetLoadedFrom", url.lastPathComponent)
-            } catch {
-                importExportStatus = l10n.t("settings.presetLoadErr", error.localizedDescription)
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            Task { @MainActor in
+                presetFeedback = nil
+                presetTransferInProgress = true
+                defer { presetTransferInProgress = false }
+                do {
+                    let limit = DrumSoupStore.maximumPresetBytes
+                    let data = try await Task.detached(priority: .userInitiated) {
+                        try Self.readPreset(from: url, limit: limit)
+                    }.value
+                    try store.performUndoableEdit(l10n.t("settings.importPreset")) {
+                        try store.importPresetJSON(data)
+                    }
+                    presetFeedback = PresetFeedback(message: l10n.t("settings.presetLoadedFrom", url.lastPathComponent))
+                } catch {
+                    let details: String
+                    switch error {
+                    case PresetFileError.notRegular: details = l10n.t("settings.presetRegularFile")
+                    case PresetFileError.tooLarge: details = l10n.t("settings.presetTooLarge")
+                    default: details = error.localizedDescription
+                    }
+                    presetFeedback = PresetFeedback(message: l10n.t("settings.presetLoadErr", details), isError: true)
+                }
             }
         }
+    }
+
+    nonisolated private static func readPreset(from url: URL, limit: Int) throws -> Data {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let descriptor = url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return Int32(-1) }
+            return Darwin.open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        }
+        guard descriptor >= 0 else { throw CocoaError(.fileReadUnknown) }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? file.close() }
+        var attributes = stat()
+        guard fstat(descriptor, &attributes) == 0 else { throw CocoaError(.fileReadUnknown) }
+        guard attributes.st_mode & S_IFMT == S_IFREG else { throw PresetFileError.notRegular }
+        guard attributes.st_size <= limit else { throw PresetFileError.tooLarge }
+        var result = Data()
+        while let chunk = try file.read(upToCount: min(64 * 1024, limit + 1 - result.count)), !chunk.isEmpty {
+            result.append(chunk)
+            if result.count > limit { throw PresetFileError.tooLarge }
+        }
+        return result
     }
 }

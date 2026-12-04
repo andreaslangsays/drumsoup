@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Analog-modeled Drum Synthesizer, Groovebox Sequencer &amp; AUv3 Instrument for macOS</strong><br>
-  <em>Version <code>0.3.0</code> · macOS 14+ (Apple Silicon &amp; Intel) · Standalone App + AUv3 (<code>aumu</code>) · EN / DE · GNU GPLv3</em>
+  <em>Version <code>0.3.0</code> · macOS 14+ (Apple Silicon &amp; Intel) · Standalone App + AUv3 (<code>aumu</code>) + VST3 · EN / DE · GNU GPLv3</em>
 </p>
 
 <p align="center">
@@ -94,6 +94,10 @@ Default MIDI note mapping matches the Arturia DrumBrute Impact 1:1 (freely edita
 - **Touch-Strip Roller/Looper**: MIDI **CC #9** (`0–24` Off, `25–49` 1/4, `50–74` 1/8, `75–99` 1/16, `100–127` 1/32)
 - **MIDI Channel**: defaults to `Omni` (or selectable channel `1–16`)
 
+### VST3 build
+
+The macOS VST3 uses the same DSP and editor as Standalone and AUv3. Build the universal plug-in and run its validator using the [VST3 build instructions](VST3/README.md).
+
 ### Multilingual UI, Keyboard Layouts & Key-Learn
 
 Toggle keyboard capture anytime in the top bar (**KEYS EN / DE / OFF**) when working inside a DAW. Switch UI language, keyboard layout, and per-layout **Key-Learn** live under **SETUP & KEYS**.
@@ -106,7 +110,7 @@ Toggle keyboard capture anytime in the top bar (**KEYS EN / DE / OFF**) when wor
 | **Modes** | `Z` `X` `C` (`⇧C`) · `V` `B` `N` | `Y` `X` `C` (`⇧C`) · `V` `B` `N` | Step · Accent · Color (Lock) · Pattern · Bank · Song |
 | **Mix & FX** | `M` (`⇧M`) · `,` (`⇧,`) · `.` · `/` | `M` (`⇧M`) · `,` (`⇧,`) · `.` · `-` | Mute (Clear) · Solo (Clear) · Metronome · Master Distortion |
 | **Pattern & Strip** | `Q` `W` (`⇧W`) · `E` (`⇧E`) · `Y` (`⇧Y`) · `U I O P` · `[` | `Q` `W` (`⇧W`) · `E` (`⇧E`) · `Z` (`⇧Z`) · `U I O P` · `Ü` | `<<` / `>>` (Extend) · Follow (Copy) · Roller/Looper (Poly) · Touch-Strip · Last Step |
-| **Focus & P-Lock** | `Tab` · `←/→` · `↑/↓` (`⇧` fine) · `1–8` (`⌥1–8`) · `'` | `Tab` · `←/→` · `↑/↓` (`⇧` fein) · `1–8` (`⌥1–8`) · `Ä` | Cycle focus zone · Select · Adjust · Steps 1–16 · Parameter-Lock mode |
+| **Focus & P-Lock** | `Ctrl+Tab` · `←/→` · `↑/↓` (`⇧` fine) · `1–8` (`⌥1–8`) · `'` | `Ctrl+Tab` · `←/→` · `↑/↓` (`⇧` fein) · `1–8` (`⌥1–8`) · `Ä` | Cycle focus zone · Select · Adjust · Steps 1–16 · Parameter-Lock mode |
 
 #### Adding a New Language or Keyboard Layout (ES, FR, IT, SV, PL, …)
 
@@ -116,28 +120,42 @@ Both UI languages and keyboard layouts are **auto-discovered** at startup from b
 2. **New Keyboard Layout**: copy `Shared/Resources/KeyLayouts/en-qwerty.json` to e.g. `Shared/Resources/KeyLayouts/fr-azerty.json` or `es-qwerty.json`, adjust `id`, `name`, `shortCode`, `keyCodeFallbacks` (for macOS Option-modifier safety), and `bindings`.
 3. Rebuild — the new language and layout appear automatically in **Setup & Keys**!
 
-### Installation (App + AUv3 Instrument)
+### macOS Universal installers
 
-#### Option 1: Build & run the macOS `.pkg` installer (recommended)
-Installs `DrumSoup.app` (with embedded `DrumSoupAU.appex`) into `/Applications` and automatically registers the AUv3 instrument for Logic Pro, GarageBand, Ableton Live, Reaper, etc.:
+Both packages contain native `arm64` and `x86_64` binaries for macOS 14 or later.
+
+| Package | Installs |
+| --- | --- |
+| [DrumSoup Impact 0.3.0 — Standalone + AUv3](dist/DrumSoup-Impact-0.3.0-macOS-local.pkg) | The app and its embedded Audio Unit in `/Applications`. Open the app once before launching your DAW. |
+| [DrumSoup Impact 0.3.0 — VST3](dist/DrumSoup-Impact-VST3-0.3.0-macOS-local.pkg) | The VST3 instrument in `/Library/Audio/Plug-Ins/VST3/`. Rescan plug-ins in your host. |
+
+The linked packages are unsigned development installers. For distribution, use a Developer ID–signed, notarized package.
+
+Build either development package from this checkout:
 
 ```bash
-chmod +x Scripts/build_installer.sh
-./Scripts/build_installer.sh
-open dist/DrumSoup-Impact-0.3.0-macOS.pkg
+./Scripts/build_installer.sh --local --au
+./Scripts/build_installer.sh --local --vst3
 ```
 
-#### Option 2: Direct terminal installation
-Builds Release, copies to `/Applications/DrumSoup.app`, registers the AUv3 extension, and validates it with Apple's `auval`:
+`./Scripts/install.sh` builds and opens the Standalone + AUv3 development package.
+
+#### Build a distribution package
+
+Set `DRUMSOUP_APPLICATION_IDENTITY` and `DRUMSOUP_INSTALLER_IDENTITY` to the full names of the Developer ID Application and Developer ID Installer identities in your keychain. Set `DRUMSOUP_NOTARY_PROFILE` to the profile stored with `xcrun notarytool store-credentials`. Then run:
 
 ```bash
-chmod +x Scripts/install.sh
-./Scripts/install.sh
+./Scripts/build_installer.sh --release --au
+./Scripts/build_installer.sh --release --vst3
 ```
+
+The release script builds for Apple Silicon and Intel, signs the selected bundles with Hardened Runtime, signs the package, and submits it to Apple's notary service. It writes the release package to `dist/` after stapling and verification. Development packages have a `-macOS-local.pkg` suffix.
 
 #### Using in your DAW
-After installation, load the plugin under:
-> **AU Instruments → DrumSoup → DrumSoup Impact** *(Stereo or Multi-Out 10× Stereo)*
+- **AUv3** — AU Instruments → DrumSoup → DrumSoup Impact.
+- **VST3** — DrumSoup Impact in the host’s VST3 instrument browser.
+
+Both formats offer a main stereo mix and nine optional stereo outputs.
 
 Manual Audio Unit validation:
 ```bash
@@ -158,9 +176,9 @@ DrumSoup/
 │   └── UI/             # SwiftUI Groovebox interface & GPU Canvas encoders
 ├── DrumSoupApp/        # macOS Standalone host (AVAudioEngine + AVAudioSourceNode + CoreMIDI) & AppIcon.icns
 ├── DrumSoupAU/         # AUv3 Instrument Extension (aumu / drsp / DrSp)
-├── DrumSoupTests/      # XCTest suite (14 tests: DSP, Color, Choke, Multi-Out, MIDI, AU, i18n, Layouts, Knobs)
+├── DrumSoupTests/      # XCTest and portable C++ render regression tests
 ├── Installer/          # macOS .pkg Distribution, HTML screens & postinstall AUv3 registration
-└── Scripts/            # Xcode project generator, direct installer & .pkg builder
+└── Scripts/            # Xcode project generator, Installer launcher & .pkg builder
 ```
 
 Run unit tests:
@@ -235,6 +253,10 @@ Alle Klänge werden komplett synthetisch in Echtzeit berechnet (keine Samples), 
 - **DAW-AU-Automation**: Alle Klangregler (samplegenau rampbar) sowie alle Zustandsschalter sind über den `AUParameterTree` in Logic Pro, Ableton Live, GarageBand, Reaper & Co. automatisierbar.
 - **Interne Step Parameter Locks**: Mit **`Ä`** (DE) bzw. **`'`** (EN) oder Rechtsklick auf einen Step beliebige Klangparameter und Schalter pro Step locken (cyanfarbener Ring am Regler & Indikator am Step). Beim nächsten ungelockten Step kehrt der Klang nahtlos auf den aktuellen Basis-/Automationswert zurück.
 
+### VST3-Build
+
+Das macOS-VST3 nutzt dieselbe Sound-Engine und Oberfläche wie Standalone und AUv3. Die [VST3-Build-Anleitung](VST3/README.md) beschreibt den Universal-Build und die Validierung.
+
 ### 100 % Arturia DrumBrute Impact MIDI-Kompatibilität
 
 Die Standard-MIDI-Belegung entspricht exakt dem Arturia DrumBrute Impact (frei anpassbar unter **Setup & Tasten → MIDI Drum Map**):
@@ -268,23 +290,41 @@ Sowohl UI-Sprachen als auch Tastaturlayouts werden beim Start **automatisch** au
 2. **Neues Tastaturlayout**: Kopiere `Shared/Resources/KeyLayouts/en-qwerty.json` nach z. B. `Shared/Resources/KeyLayouts/fr-azerty.json` oder `es-qwerty.json` und passe `id`, `name`, `shortCode`, `keyCodeFallbacks` und `bindings` an.
 3. Neu bauen – Sprache und Layout erscheinen sofort automatisch unter **Setup & Tasten**!
 
-### Installation (App + AUv3-Instrument)
+### Universal-Installer für macOS
 
-#### Option 1: macOS `.pkg`-Installer bauen & ausführen (empfohlen)
+Beide Pakete enthalten native `arm64`- und `x86_64`-Binaries für macOS 14 oder neuer.
+
+| Paket | Installiert |
+| --- | --- |
+| [DrumSoup Impact 0.3.0 — Standalone + AUv3](dist/DrumSoup-Impact-0.3.0-macOS-local.pkg) | Die App und ihre eingebettete Audio Unit unter `/Applications`. Öffne DrumSoup einmal aus dem Programme-Ordner, bevor du deine DAW startest. |
+| [DrumSoup Impact 0.3.0 — VST3](dist/DrumSoup-Impact-VST3-0.3.0-macOS-local.pkg) | Das VST3-Instrument unter `/Library/Audio/Plug-Ins/VST3/`. Starte den Plug-in-Scan in deiner DAW neu. |
+
+Die verlinkten Pakete sind unsignierte Entwicklungs-Installer. Verwende zur Weitergabe ein mit Developer ID signiertes und notarisiertes Paket.
+
+So baust du die Entwicklungspakete aus diesem Checkout:
+
 ```bash
-chmod +x Scripts/build_installer.sh
-./Scripts/build_installer.sh
-open dist/DrumSoup-Impact-0.3.0-macOS.pkg
+./Scripts/build_installer.sh --local --au
+./Scripts/build_installer.sh --local --vst3
 ```
 
-#### Option 2: Direktinstallation über Terminal
+`./Scripts/install.sh` baut und öffnet das Entwicklungspaket für Standalone und AUv3.
+
+#### Paket zur Weitergabe bauen
+
+Setze `DRUMSOUP_APPLICATION_IDENTITY` und `DRUMSOUP_INSTALLER_IDENTITY` auf die vollständigen Namen der Developer-ID-Application- und Developer-ID-Installer-Identitäten in deinem Schlüsselbund. Setze `DRUMSOUP_NOTARY_PROFILE` auf das mit `xcrun notarytool store-credentials` gespeicherte Profil. Führe dann den Release-Build aus:
+
 ```bash
-chmod +x Scripts/install.sh
-./Scripts/install.sh
+./Scripts/build_installer.sh --release --au
+./Scripts/build_installer.sh --release --vst3
 ```
 
-Nach der Installation findest du das Plugin in deiner DAW unter:
-> **AU-Instrumente → DrumSoup → DrumSoup Impact** *(Stereo oder Multi-Out 10× Stereo)*
+Das Skript baut für Apple Silicon und Intel, signiert die ausgewählten Bundles mit Hardened Runtime, signiert das Paket und reicht es bei Apple zur Notarisierung ein. Es schreibt das Release-Paket nach dem Anheften und Prüfen des Tickets nach `dist/`. Entwicklungspakete haben die Endung `-macOS-local.pkg`.
+
+- **AUv3** — AU-Instrumente → DrumSoup → DrumSoup Impact.
+- **VST3** — DrumSoup Impact in der VST3-Instrumentenliste der DAW.
+
+Beide Formate bieten einen Stereo-Hauptmix und neun optionale Stereo-Einzelausgänge.
 
 ### Lizenz & Hinweis
 

@@ -19,6 +19,24 @@ inline double clampd(double x, double lo, double hi) {
     return x < lo ? lo : (x > hi ? hi : x);
 }
 
+// PolyBLEP corrects the discontinuities of the two edges of a square wave.
+inline float bandlimitedSquare(double phase, double step) {
+    auto edge = [step](double position) {
+        if (position < step) {
+            double t = position / step;
+            return (t + t) - t * t - 1.0;
+        }
+        if (position > 1.0 - step) {
+            double t = (position - 1.0) / step;
+            return t * t + (t + t) + 1.0;
+        }
+        return 0.0;
+    };
+    double opposite = phase + 0.5;
+    if (opposite >= 1.0) opposite -= 1.0;
+    return static_cast<float>((phase < 0.5 ? 1.0 : -1.0) + edge(phase) - edge(opposite));
+}
+
 struct NoiseGen {
     uint32_t state = 0x12345678u;
 
@@ -40,6 +58,8 @@ struct SVFilter {
     float g = 0.1f;
     float k = 1.0f;
     float a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
+    float lastCutoff = -1.0f, lastQ = -1.0f;
+    double lastRate = -1.0;
 
     inline void reset() {
         ic1eq = 0.0f;
@@ -47,6 +67,10 @@ struct SVFilter {
     }
 
     inline void setParams(float cutoffHz, float q, double sampleRate) {
+        if (cutoffHz == lastCutoff && q == lastQ && sampleRate == lastRate) return;
+        lastCutoff = cutoffHz;
+        lastQ = q;
+        lastRate = sampleRate;
         float maxCut = static_cast<float>(sampleRate * 0.44);
         float fc = clampf(cutoffHz, 20.0f, maxCut);
         float rq = clampf(q, 0.5f, 18.0f);
@@ -589,9 +613,10 @@ struct CymbalVoice {
 
         float metal = 0.0f;
         for (int i = 0; i < 6; ++i) {
-            phases[i] += (freqs[i] * pitchMult) / sr;
+            const double step = std::min(0.49, freqs[i] * pitchMult / sr);
+            phases[i] += step;
             if (phases[i] >= 1.0) phases[i] -= 1.0;
-            metal += (phases[i] < 0.5) ? 0.22f : -0.22f;
+            metal += bandlimitedSquare(phases[i], step) * 0.22f;
         }
         metal += noise.next() * 0.28f;
 
@@ -677,13 +702,15 @@ struct CowbellVoice {
         timeSec += dt;
 
         double pitchScale = 0.62 * std::pow(2.6, static_cast<double>(pitchParam));
-        p1 += (545.0 * pitchScale) / sr;
-        p2 += (815.0 * pitchScale) / sr;
+        const double step1 = (545.0 * pitchScale) / sr;
+        const double step2 = (815.0 * pitchScale) / sr;
+        p1 += step1;
+        p2 += step2;
         if (p1 >= 1.0) p1 -= 1.0;
         if (p2 >= 1.0) p2 -= 1.0;
 
-        float sq1 = (p1 < 0.5) ? 0.5f : -0.5f;
-        float sq2 = (p2 < 0.5) ? 0.5f : -0.5f;
+        float sq1 = bandlimitedSquare(p1, step1) * 0.5f;
+        float sq2 = bandlimitedSquare(p2, step2) * 0.5f;
         float sq = colorRing ? (sq1 + sq2 + (sq1 * sq2 * 2.4f)) : (sq1 + sq2);
 
         fastEnv *= std::exp(-dt / 0.018f);
@@ -797,9 +824,10 @@ struct HiHatVoice {
         float metal = 0.0f;
         float ring = 1.0f;
         for (int i = 0; i < 6; ++i) {
-            phases[i] += freqs[i] / sr;
+            const double step = freqs[i] / sr;
+            phases[i] += step;
             if (phases[i] >= 1.0) phases[i] -= 1.0;
-            float s = (phases[i] < 0.5) ? 1.0f : -1.0f;
+            float s = bandlimitedSquare(phases[i], step);
             metal += s * 0.19f;
             if (i == 1 || i == 4) ring *= s;
         }

@@ -4,21 +4,54 @@ public struct TopControlBar: View {
     @ObservedObject public var store: DrumSoupStore
     @ObservedObject public var keyboard: DrumSoupKeyboardController
     @ObservedObject private var l10n = LocalizationManager.shared
+    var compact = false
 
     public var body: some View {
         let distOn = store.value(for: DSParamMasterDistortionOn) >= 0.5
         ModuleCard(glowColor: distOn ? DSTheme.impactOrange : DSTheme.ledBlue.opacity(0.32)) {
-            HStack(alignment: .center, spacing: 11) {
-                oledAndTempoSection
-                verticalGrooveDivider
-                transportAndModesSection
-                verticalGrooveDivider
-                editAndGrooveSection
-                verticalGrooveDivider
-                outputAndTouchStripSection
+            Group {
+                if compact {
+                    VStack(spacing: 5) {
+                        HStack(alignment: .center, spacing: 11) {
+                            clockAndTransport
+                            Spacer(minLength: 0)
+                        }
+                        Divider()
+                        HStack(alignment: .center, spacing: 11) {
+                            editAndOutput
+                            Spacer(minLength: 0)
+                        }
+                    }
+                } else {
+                    HStack(alignment: .center, spacing: 11) {
+                        clockAndTransport
+                        verticalGrooveDivider
+                        editAndOutput
+                    }
+                }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.vertical, compact ? 6 : 9)
+        }
+    }
+
+    @ViewBuilder private var clockAndTransport: some View {
+        oledAndTempoSection
+        verticalGrooveDivider
+        transportAndModesSection
+    }
+
+    @ViewBuilder private var editAndOutput: some View {
+        editAndGrooveSection
+        verticalGrooveDivider
+        outputAndTouchStripSection
+    }
+
+    private func storeGesture(_ editing: Bool, parameter: DrumSoupParamID, enabled: Bool = true) {
+        if editing {
+            if enabled { store.beginParameterGesture(parameter) }
+        } else {
+            store.endParameterGesture(parameter)
         }
     }
 
@@ -31,16 +64,17 @@ public struct TopControlBar: View {
                     endPoint: .bottom
                 )
             )
-            .frame(width: 1.5, height: 102)
+            .frame(width: 1.5, height: compact ? 72 : 102)
     }
 
     // MARK: - 1. OLED Display + Tempo
     private var oledAndTempoSection: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: compact ? 3 : 6) {
             OLEDLiveDisplay(
                 telemetry: store.telemetry,
                 displayText: store.tempoDisplayString,
-                isOverride: store.displayOverrideText != nil
+                isOverride: store.displayOverrideText != nil,
+                compact: compact
             )
 
             HStack(spacing: 7) {
@@ -49,7 +83,7 @@ public struct TopControlBar: View {
                     value: store.value(for: DSParamTempoBPM),
                     minVal: 30,
                     maxVal: 300,
-                    size: 36,
+                    size: compact ? 28 : 36,
                     accentColor: DSTheme.impactOrange,
                     isFocused: store.focusZone == .globalGroove && store.focusedParamID == DSParamTempoBPM,
                     valueFormatter: { String(format: "%.1f", $0) },
@@ -57,12 +91,13 @@ public struct TopControlBar: View {
                         let val = store.shiftHeld ? v : round(v)
                         store.setParameter(DSParamTempoBPM, value: val, allowPLock: false)
                     },
-                    onDoubleTap: { store.setParameter(DSParamTempoBPM, value: 120, allowPLock: false) }
+                    onDoubleTap: { store.setParameter(DSParamTempoBPM, value: 120, allowPLock: false) },
+                    onEditingChanged: { storeGesture($0, parameter: DSParamTempoBPM) }
                 )
 
                 HardwareButton(
                     title: "Tap",
-                    subLabel: "Tempo",
+                    subLabel: compact ? nil : "Tempo",
                     keyHint: keyboard.keyLabel(for: .tapTempo),
                     isLit: false,
                     width: 48,
@@ -76,7 +111,7 @@ public struct TopControlBar: View {
 
     // MARK: - 2. Transport & Modes
     private var transportAndModesSection: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: compact ? 5 : 9) {
             HStack(spacing: 6) {
                 HardwareButton(
                     title: "●",
@@ -85,7 +120,7 @@ public struct TopControlBar: View {
                     isLit: store.isRecording || store.songRecording,
                     litColor: DSTheme.ledRed,
                     width: 52,
-                    height: 30
+                    height: compact ? 24 : 30
                 ) {
                     store.pressRecord()
                 }
@@ -97,7 +132,7 @@ public struct TopControlBar: View {
                     isLit: !store.isPlaying,
                     litColor: Color.white.opacity(0.65),
                     width: 52,
-                    height: 30
+                    height: compact ? 24 : 30
                 ) {
                     store.pressStop()
                 }
@@ -109,7 +144,7 @@ public struct TopControlBar: View {
                     isLit: store.isPlaying,
                     litColor: DSTheme.ledGreen,
                     width: 56,
-                    height: 30
+                    height: compact ? 24 : 30
                 ) {
                     store.togglePlayPause()
                 }
@@ -153,7 +188,7 @@ public struct TopControlBar: View {
             isLit: store.mode == m,
             litColor: litColor,
             width: 51,
-            height: 27
+            height: compact ? 23 : 27
         ) {
             store.pressModeButton(m)
         }
@@ -169,7 +204,7 @@ public struct TopControlBar: View {
                     isLit: isEraseMode,
                     litColor: DSTheme.ledRed,
                     width: 64,
-                    height: 24
+                    height: compact ? 19 : 24
                 ) {
                     store.pressEraseButton()
                 }
@@ -178,7 +213,7 @@ public struct TopControlBar: View {
                     isLit: isCopyMode,
                     litColor: DSTheme.ledAmber,
                     width: 64,
-                    height: 24
+                    height: compact ? 19 : 24
                 ) {
                     store.pressCopyButton()
                 }
@@ -187,7 +222,7 @@ public struct TopControlBar: View {
                     isLit: store.saveHeld,
                     litColor: DSTheme.ledGreen,
                     width: 64,
-                    height: 24
+                    height: compact ? 19 : 24
                 ) {
                     store.saveHeld.toggle()
                     store.statusBanner = l10n.t(store.saveHeld ? "status.saveActive" : "status.saveCancelled")
@@ -197,16 +232,23 @@ public struct TopControlBar: View {
             HStack(spacing: 6) {
                 VStack(spacing: 3) {
                     KnobView(
-                        label: store.activePLockStepIndex != nil ? "Shift T." : "Swing",
+                        label: adjustingShift ? "Shift T." : "Swing",
                         value: currentSwingDisplayValue,
-                        minVal: 50,
-                        maxVal: 75,
-                        size: 36,
+                        minVal: adjustingShift ? -50 : 50,
+                        maxVal: adjustingShift ? 50 : 75,
+                        size: compact ? 28 : 36,
                         accentColor: DSTheme.ledBlue,
                         isFocused: store.focusZone == .globalGroove && store.focusedParamID == DSParamGlobalSwing,
                         valueFormatter: { "\(Int(round($0)))%" },
-                        onChange: { store.setSwingValue($0) },
-                        onDoubleTap: { store.setSwingValue(50) }
+                        onChange: { value in
+                            store.setSwingValue(adjustingShift ? 62.5 + value / 4 : value)
+                        },
+                        onDoubleTap: { store.setSwingValue(adjustingShift ? 62.5 : 50) },
+                        onEditingChanged: {
+                            storeGesture($0, parameter: DSParamGlobalSwing,
+                                         enabled: !store.swingCurrentTrackMode && !adjustingShift)
+                        },
+                        accessibilityName: l10n.t(adjustingShift ? "a11y.shiftTiming" : "top.swing")
                     )
                     HardwareButton(
                         title: "Track",
@@ -225,12 +267,15 @@ public struct TopControlBar: View {
                         value: currentRandomDisplayValue,
                         minVal: 0,
                         maxVal: 100,
-                        size: 36,
+                        size: compact ? 28 : 36,
                         accentColor: DSTheme.ledPurple,
                         isFocused: store.focusZone == .globalGroove && store.focusedParamID == DSParamGlobalRandom,
                         valueFormatter: { "\(Int(round($0)))%" },
                         onChange: { store.setRandomValue($0) },
-                        onDoubleTap: { store.setRandomValue(0) }
+                        onDoubleTap: { store.setRandomValue(0) },
+                        onEditingChanged: {
+                            storeGesture($0, parameter: DSParamGlobalRandom, enabled: !store.randomCurrentTrackMode)
+                        }
                     )
                     HardwareButton(
                         title: "Track",
@@ -307,24 +352,25 @@ public struct TopControlBar: View {
     // MARK: - 4. Output Circuit & Touch-Strip
     private var outputAndTouchStripSection: some View {
         let distOn = store.value(for: DSParamMasterDistortionOn) >= 0.5
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: compact ? 2 : 6) {
             HStack(spacing: 7) {
                 KnobView(
                     label: "Distortion",
                     value: store.value(for: DSParamMasterDistortion),
                     minVal: 0,
                     maxVal: 1,
-                    size: 36,
+                    size: compact ? 28 : 36,
                     accentColor: distOn ? DSTheme.impactOrange : DSTheme.textSecondary,
                     isPLocked: store.isPLocked(DSParamMasterDistortion),
                     isFocused: store.focusZone == .globalGroove && store.focusedParamID == DSParamMasterDistortion,
                     onChange: { store.setParameter(DSParamMasterDistortion, value: $0) },
-                    onDoubleTap: { store.resetParameterToDefaultOrRemovePLock(DSParamMasterDistortion) }
+                    onDoubleTap: { store.resetParameterToDefaultOrRemovePLock(DSParamMasterDistortion) },
+                    onEditingChanged: { storeGesture($0, parameter: DSParamMasterDistortion) }
                 )
 
                 HardwareButton(
                     title: "Drive",
-                    subLabel: "Dist On",
+                    subLabel: compact ? nil : "Dist On",
                     keyHint: keyboard.keyLabel(for: .toggleDistortion),
                     isLit: distOn,
                     litColor: DSTheme.impactOrange,
@@ -339,15 +385,16 @@ public struct TopControlBar: View {
                     value: store.value(for: DSParamMasterLevel),
                     minVal: 0,
                     maxVal: 1,
-                    size: 36,
+                    size: compact ? 28 : 36,
                     accentColor: .white,
                     isFocused: store.focusZone == .globalGroove && store.focusedParamID == DSParamMasterLevel,
                     onChange: { store.setParameter(DSParamMasterLevel, value: $0, allowPLock: false) },
-                    onDoubleTap: { store.resetParameterToDefaultOrRemovePLock(DSParamMasterLevel) }
+                    onDoubleTap: { store.resetParameterToDefaultOrRemovePLock(DSParamMasterLevel) },
+                    onEditingChanged: { storeGesture($0, parameter: DSParamMasterLevel) }
                 )
 
                 OutputPeakMeterView(telemetry: store.telemetry)
-                    .padding(.bottom, 8)
+                    .frame(height: compact ? 34 : 50, alignment: .top)
             }
 
             // Capacitive Touch-Strip
@@ -416,19 +463,23 @@ public struct TopControlBar: View {
                                 KeycapBadge(keyboard.keyLabel(for: actions[i]), accent: lit ? .white : DSTheme.textMuted)
                             }
                         }
-                        .frame(width: 50, height: 35)
+                        .frame(width: 50, height: compact ? 28 : 35)
                         .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { _ in
-                                    store.setTouchStripSegment(seg)
-                                }
-                                .onEnded { _ in
-                                    if store.activePLockStepIndex == nil {
-                                        store.setParameter(DSParamTouchStripSeg, value: 0, allowPLock: false)
-                                    }
-                                }
-                        )
+                        .accessibilityRepresentation {
+                            Button {
+                                store.setTouchStripSegment(store.activePLockStepIndex == nil && lit ? 0 : seg)
+                            } label: {
+                                Text(l10n.t("a11y.touchStrip", labels[i]))
+                            }
+                            .accessibilityValue(l10n.t(lit ? "a11y.on" : "a11y.off"))
+                        }
+                        .modifier(TouchStripPress(
+                            onPress: {
+                                store.setTouchStripSegment(seg)
+                                return store.activePLockStepIndex == nil
+                            },
+                            onRelease: { store.setParameter(DSParamTouchStripSeg, value: 0, allowPLock: false) }
+                        ))
                     }
                 }
             }
@@ -440,15 +491,23 @@ public struct TopControlBar: View {
             Text(text)
                 .font(.system(size: 7.5, weight: .bold, design: .monospaced))
                 .foregroundColor(lit ? color : DSTheme.textMuted)
+                .fixedSize(horizontal: true, vertical: false)
             Circle()
                 .fill(lit ? color : Color.white.opacity(0.14))
                 .frame(width: 5.5, height: 5.5)
         }
     }
 
+    private var adjustingShift: Bool {
+        store.activePLockStepIndex != nil || store.shiftHeld
+    }
+
     private var currentSwingDisplayValue: Float {
-        let tr = store.patternSnapshot.tracks[Int(store.selectedTrack.rawValue)]
-        return store.swingCurrentTrackMode ? tr.swing : store.value(for: DSParamGlobalSwing)
+        let track = store.patternSnapshot.tracks[Int(store.selectedTrack.rawValue)]
+        if adjustingShift {
+            return Float(track.steps[store.activePLockStepIndex ?? 0].shiftTiming)
+        }
+        return store.swingCurrentTrackMode ? track.swing : store.value(for: DSParamGlobalSwing)
     }
 
     private var currentRandomDisplayValue: Float {
@@ -471,12 +530,45 @@ public struct TopControlBar: View {
     }
 }
 
+private struct TouchStripPress: ViewModifier {
+    let onPress: () -> Bool
+    let onRelease: () -> Void
+    @GestureState private var gestureActive = false
+    @State private var held = false
+    @State private var liveSegment = false
+
+    func body(content: Content) -> some View {
+        content
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($gestureActive) { _, active, _ in active = true }
+                    .onChanged { _ in
+                        guard !held else { return }
+                        held = true
+                        liveSegment = onPress()
+                    }
+                    .onEnded { _ in release() }
+            )
+            .onChange(of: gestureActive) { _, active in
+                if !active { release() }
+            }
+            .onDisappear { release() }
+    }
+
+    private func release() {
+        held = false
+        if liveSegment { onRelease() }
+        liveSegment = false
+    }
+}
+
 // MARK: - Isolated High-Frequency Telemetry Leaf Views (Zero Parent Re-Renders!)
 
 private struct OLEDLiveDisplay: View {
     @ObservedObject var telemetry: DrumSoupTelemetry
     let displayText: String
     let isOverride: Bool
+    var compact = false
 
     var body: some View {
         ZStack {
@@ -501,7 +593,7 @@ private struct OLEDLiveDisplay: View {
                         .frame(width: 6, height: 6)
 
                     Text(displayText)
-                        .font(.system(size: 18, weight: .bold, design: .monospaced))
+                        .font(.system(size: compact ? 15 : 18, weight: .bold, design: .monospaced))
                         .foregroundColor(isOverride ? DSTheme.ledCyanPLock : DSTheme.impactOrange)
 
                     Text("BPM")
@@ -523,12 +615,12 @@ private struct OLEDLiveDisplay: View {
                         ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(DSTheme.accentColor(for: inst)))
                     }
                 }
-                .frame(width: 92, height: 14)
+                .frame(width: compact ? 76 : 92, height: compact ? 9 : 14)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
         }
-        .frame(width: 112, height: 46)
+        .frame(width: compact ? 94 : 112, height: compact ? 36 : 46)
     }
 }
 
@@ -573,16 +665,24 @@ private struct StepGroupLEDsView: View {
                 let color: Color = (isPlay && grp == lastGrp) ? DSTheme.ledPurple :
                                    isPlay ? DSTheme.ledRed :
                                    (grp == lastGrp ? .white : (isCur ? DSTheme.ledBlue : Color.white.opacity(0.18)))
-                VStack(spacing: 2) {
-                    Text("\((grp + 1) * 16)")
-                        .font(.system(size: 8, weight: .bold, design: .monospaced))
-                        .foregroundColor(isCur ? .white : DSTheme.textMuted)
-                    Capsule()
-                        .fill(color)
-                        .frame(width: 16, height: 5)
+                Button {
+                    onSelectGroup(grp)
+                } label: {
+                    VStack(spacing: 2) {
+                        Text("\((grp + 1) * 16)")
+                            .font(.system(size: 8, weight: .bold, design: .monospaced))
+                            .foregroundColor(isCur ? .white : DSTheme.textMuted)
+                            .fixedSize()
+                        Capsule()
+                            .fill(color)
+                            .frame(width: 16, height: 5)
+                    }
+                    .contentShape(Rectangle())
                 }
-                .contentShape(Rectangle())
-                .onTapGesture { onSelectGroup(grp) }
+                .buttonStyle(.plain)
+                .fixedSize()
+                .accessibilityLabel(LocalizationManager.shared.t("step.rangeLabel", grp * 16 + 1, (grp + 1) * 16))
+                .accessibilityAddTraits(isCur ? .isSelected : [])
             }
         }
     }

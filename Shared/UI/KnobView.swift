@@ -13,6 +13,11 @@ public struct KnobView: View {
     public var valueFormatter: ((Float) -> String)? = nil
     public let onChange: (Float) -> Void
     public let onDoubleTap: () -> Void
+    public var onEditingChanged: ((Bool) -> Void)? = nil
+    public var accessibilityName: String? = nil
+
+    @ObservedObject private var l10n = LocalizationManager.shared
+    @GestureState private var gestureActive = false
 
     @State private var dragStartValue: Float? = nil
     @State private var isDragging: Bool = false
@@ -130,24 +135,25 @@ public struct KnobView: View {
             .contentShape(Rectangle())
             .onHover { isHovered = $0 }
             .gesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 1)
+                    .updating($gestureActive) { _, active, _ in active = true }
                     .onChanged { gesture in
                         if dragStartValue == nil {
                             dragStartValue = value
-                            isDragging = true
                         }
                         let start = dragStartValue ?? value
                         let sensitivity: Float = NSEvent.modifierFlags.contains(.shift) ? 420.0 : 125.0
                         let deltaNorm = Float(-gesture.translation.height) / sensitivity
                         let next = max(minVal, min(maxVal, start + deltaNorm * (maxVal - minVal)))
                         if abs(next - value) > 0.0005 {
+                            if !isDragging {
+                                isDragging = true
+                                onEditingChanged?(true)
+                            }
                             onChange(next)
                         }
                     }
-                    .onEnded { _ in
-                        dragStartValue = nil
-                        isDragging = false
-                    }
+                    .onEnded { _ in finishEditing() }
             )
             .onTapGesture(count: 2) {
                 onDoubleTap()
@@ -165,5 +171,45 @@ public struct KnobView: View {
                 .minimumScaleFactor(0.75)
         }
         .frame(width: totalSize + 2)
+        .onChange(of: gestureActive) { _, active in
+            if !active { finishEditing() }
+        }
+        .onDisappear { finishEditing() }
+        .focusable()
+        .onKeyPress(.upArrow) {
+            adjust(increasing: true)
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            adjust(increasing: false)
+            return .handled
+        }
+        .accessibilityRepresentation {
+            Slider(
+                value: Binding(get: { value }, set: onChange),
+                in: minVal...maxVal,
+                step: adjustmentStep
+            ) {
+                Text(accessibilityName ?? label)
+            }
+            .accessibilityValue(isPLocked ? l10n.t("a11y.lockedValue", formattedValue) : formattedValue)
+            .accessibilityAction(named: Text(l10n.t(isPLocked ? "a11y.removeLock" : "a11y.resetValue"))) {
+                onDoubleTap()
+            }
+        }
+    }
+
+    private var adjustmentStep: Float { (maxVal - minVal) / 50 }
+
+    private func adjust(increasing: Bool) {
+        let delta = increasing ? adjustmentStep : -adjustmentStep
+        onChange(max(minVal, min(maxVal, value + delta)))
+    }
+
+    private func finishEditing() {
+        dragStartValue = nil
+        guard isDragging else { return }
+        isDragging = false
+        onEditingChanged?(false)
     }
 }

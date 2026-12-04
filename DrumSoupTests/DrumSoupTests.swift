@@ -1,4 +1,6 @@
 import XCTest
+import AppKit
+
 import AudioToolbox
 @testable import DrumSoup
 
@@ -174,6 +176,64 @@ final class DrumSoupTests: XCTestCase {
     }
 
     // 6. Sequencer Polyrhythm, Pattern Extend & Playback
+    func testInvalidPresetLeavesProjectUnchanged() throws {
+        let au = try makeAU()
+        let original = au.bridge.exportFullStateDictionary() as NSDictionary
+        XCTAssertFalse(au.bridge.importFullStateDictionary([:]))
+        XCTAssertEqual(au.bridge.exportFullStateDictionary() as NSDictionary, original)
+    }
+
+    func testEmptyPatternTimeDivisionSurvivesRoundTrip() throws {
+        let au = try makeAU()
+        au.bridge.erasePattern(inBank: 0, pattern: 0)
+        au.bridge.setTimeDivision(DSTimeDiv1_8)
+        let other = try makeAU()
+        other.bridge.importFullStateDictionary(au.bridge.exportFullStateDictionary())
+        XCTAssertEqual(other.bridge.snapshotCurrentPattern().timeDivision, DSTimeDiv1_8)
+    }
+
+    func testStateRoundTripRestoresSavedBaselineAndMigratesVersionOne() throws {
+        let au = try makeAU()
+        au.bridge.erasePattern(inBank: 0, pattern: 0)
+        au.bridge.setTimeDivision(DSTimeDiv1_8)
+        au.bridge.saveCurrentPattern()
+        au.bridge.setTimeDivision(DSTimeDiv1_32)
+        var state = au.bridge.exportFullStateDictionary()
+
+        let restored = try makeAU()
+        XCTAssertTrue(restored.bridge.importFullStateDictionary(state))
+        XCTAssertEqual(restored.bridge.snapshotCurrentPattern().timeDivision, DSTimeDiv1_32)
+        restored.bridge.revertCurrentPattern()
+        XCTAssertEqual(restored.bridge.snapshotCurrentPattern().timeDivision, DSTimeDiv1_8)
+
+        state["formatVersion"] = 1
+        state.removeValue(forKey: "saved")
+        XCTAssertTrue(restored.bridge.importFullStateDictionary(state))
+        restored.bridge.setTimeDivision(DSTimeDiv1_16)
+        restored.bridge.revertCurrentPattern()
+        XCTAssertEqual(restored.bridge.snapshotCurrentPattern().timeDivision, DSTimeDiv1_32)
+    }
+
+    @MainActor
+    func testUndoOfPresetImportRestoresSavedPattern() throws {
+        let au = try makeAU()
+        au.bridge.setTimeDivision(DSTimeDiv1_8)
+        au.bridge.saveCurrentPattern()
+        let store = DrumSoupStore(audioUnit: au)
+
+        let other = try makeAU()
+        other.bridge.setTimeDivision(DSTimeDiv1_32)
+        let preset = try JSONSerialization.data(withJSONObject: other.bridge.exportFullStateDictionary())
+        try store.performUndoableEdit("Import") { try store.importPresetJSON(preset) }
+        XCTAssertEqual(au.bridge.snapshotCurrentPattern().timeDivision, DSTimeDiv1_32)
+
+        store.undoEdit()
+        XCTAssertEqual(au.bridge.snapshotCurrentPattern().timeDivision, DSTimeDiv1_8)
+        au.bridge.setTimeDivision(DSTimeDiv1_16)
+        au.bridge.revertCurrentPattern()
+        XCTAssertEqual(au.bridge.snapshotCurrentPattern().timeDivision, DSTimeDiv1_8)
+    }
+
     func testSequencerPlaybackExtendAndPolyrhythm() throws {
         let au = try makeAU()
         let bridge = au.bridge
@@ -460,5 +520,80 @@ final class DrumSoupTests: XCTestCase {
 
         XCTAssertGreaterThan(zeroCrossingRate(sn1SnapOnly), zeroCrossingRate(sn1ToneOnly) * 2.5,
                              "Snare 1 Tone/Snap should crossfade cleanly from pure shell Tone to pure high Snap")
+    }
+}
+
+extension DrumSoupTests {
+    @MainActor
+    func testInactiveKeyboardCaptureLeavesSaveShortcutToHost() throws {
+        let store = DrumSoupStore(audioUnit: try makeAU())
+        store.keyboardCaptureEnabled = false
+        let keyboard = DrumSoupKeyboardController()
+        let event = try makeKeyEvent(type: .keyDown, characters: "s", keyCode: 1, modifiers: .command)
+
+        XCTAssertFalse(keyboard.handleKeyDown(event, store: store, allowsStandaloneShortcuts: true))
+    }
+
+    @MainActor
+    func testPluginCaptureLeavesCommandShortcutsToHost() throws {
+        let store = DrumSoupStore(audioUnit: try makeAU())
+        store.keyboardCaptureEnabled = true
+        let keyboard = DrumSoupKeyboardController()
+        let event = try makeKeyEvent(type: .keyDown, characters: "s", keyCode: 1, modifiers: .command)
+
+        XCTAssertFalse(keyboard.handleKeyDown(event, store: store))
+    }
+
+    @MainActor
+    func testNativeTabNavigationRemainsAvailableInPerformanceMode() throws {
+        let store = DrumSoupStore(audioUnit: try makeAU())
+        store.keyboardCaptureEnabled = true
+        let keyboard = DrumSoupKeyboardController()
+        let initialZone = store.focusZone
+        let event = try makeKeyEvent(type: .keyDown, characters: "\t", keyCode: 48)
+
+        XCTAssertFalse(keyboard.handleKeyDown(event, store: store))
+        XCTAssertEqual(store.focusZone, initialZone)
+    }
+
+    @MainActor
+    func testUnownedKeyUpRemainsAvailableToHost() throws {
+        let store = DrumSoupStore(audioUnit: try makeAU())
+        store.keyboardCaptureEnabled = true
+        let keyboard = DrumSoupKeyboardController()
+        keyboard.bindings = [.padKick: KeyToken("a")]
+        let event = try makeKeyEvent(type: .keyUp, characters: "a", keyCode: 0)
+
+        XCTAssertFalse(keyboard.handleKeyUp(event, store: store))
+    }
+
+    @MainActor
+    func testLosingEditorFocusReleasesStripFromPerformanceMode() throws {
+        let store = DrumSoupStore(audioUnit: try makeAU())
+        store.keyboardCaptureEnabled = true
+        let keyboard = DrumSoupKeyboardController()
+        keyboard.bindings = [.strip1_4: KeyToken("u")]
+        let press = try makeKeyEvent(type: .keyDown, characters: "u", keyCode: 32)
+        let release = try makeKeyEvent(type: .keyUp, characters: "u", keyCode: 32)
+
+        XCTAssertTrue(keyboard.handleKeyDown(press, store: store))
+        XCTAssertEqual(store.value(for: DSParamTouchStripSeg), 1)
+        store.pLockEditingStep = 0
+
+        keyboard.releaseHeldInputs(store: store)
+        XCTAssertEqual(store.value(for: DSParamTouchStripSeg), 0)
+        XCTAssertFalse(keyboard.handleKeyUp(release, store: store))
+    }
+
+    private func makeKeyEvent(
+        type: NSEvent.EventType,
+        characters: String,
+        keyCode: UInt16,
+        modifiers: NSEvent.ModifierFlags = []
+    ) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers,
+                                      timestamp: 0, windowNumber: 0, context: nil,
+                                      characters: characters, charactersIgnoringModifiers: characters,
+                                      isARepeat: false, keyCode: keyCode))
     }
 }

@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-    <title>DrumSoup Impact 0.3.0</title>
+    <title>DrumSoup Impact @VERSION@</title>
     <organization>com.drumsoup</organization>
-    <domains enable_localSystem="true"/>
-    <options customize="never" require-scripts="true" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true" enable_anywhere="false" enable_currentUserHome="false"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <volume-check script="true">
+        <allowed-os-versions>
+            <os-version min="14.0"/>
+        </allowed-os-versions>
+    </volume-check>
     <welcome file="welcome.html" mime-type="text/html"/>
-    <license file="../LICENSE" mime-type="text/plain"/>
+    <license file="LICENSE" mime-type="text/plain"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>
     <choices-outline>
         <line choice="default">
@@ -16,5 +21,10 @@
     <choice id="com.drumsoup.impact.pkg" visible="false">
         <pkg-ref id="com.drumsoup.impact.pkg"/>
     </choice>
-    <pkg-ref id="com.drumsoup.impact.pkg" version="0.3.0" onConclusion="none">DrumSoup-Impact-Component.pkg</pkg-ref>
+    <pkg-ref id="com.drumsoup.impact.pkg" version="@VERSION@" onConclusion="none">DrumSoup-Impact-Component.pkg</pkg-ref>
+    <pkg-ref id="com.drumsoup.impact.pkg">
+        <must-close>
+            <app id="com.drumsoup.app"/>
+        </must-close>
+    </pkg-ref>
 </installer-gui-script>

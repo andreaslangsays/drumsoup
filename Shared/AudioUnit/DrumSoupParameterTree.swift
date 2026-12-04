@@ -45,7 +45,7 @@ public enum DrumSoupParameterCatalog {
         tree.implementorValueObserver = { [weak bridge] param, value in
             guard let bridge = bridge else { return }
             let pid = DrumSoupParamID(rawValue: param.address)
-            bridge.setParameter(pid, value: value)
+            bridge.scheduleHostParameter(pid, value: value)
         }
 
         tree.implementorValueProvider = { [weak bridge] param in
@@ -55,7 +55,8 @@ public enum DrumSoupParameterCatalog {
         }
 
         tree.implementorStringFromValueCallback = { param, valuePtr in
-            let v = valuePtr?.pointee ?? param.value
+            let raw = valuePtr?.pointee ?? param.value
+            let v = raw.isFinite ? min(param.maxValue, max(param.minValue, raw)) : param.minValue
             if let strings = param.valueStrings, !strings.isEmpty {
                 let idx = max(0, min(strings.count - 1, Int(round(v))))
                 return strings[idx]

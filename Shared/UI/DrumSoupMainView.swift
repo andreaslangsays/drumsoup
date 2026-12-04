@@ -3,34 +3,43 @@ import AppKit
 
 public struct DrumSoupMainView: View {
     @ObservedObject public var store: DrumSoupStore
-    @StateObject public var keyboard = DrumSoupKeyboardController()
+    @StateObject private var keyboard = DrumSoupKeyboardController()
     @ObservedObject private var l10n = LocalizationManager.shared
     @State private var showSettingsSheet: Bool = false
 
-    public init(store: DrumSoupStore) {
+    private let standalone: Bool
+
+    public static let minimumWidth: CGFloat = 760
+    public static let minimumHeight: CGFloat = 490
+
+    public init(store: DrumSoupStore, standalone: Bool = false) {
         self.store = store
+        self.standalone = standalone
     }
 
     public var body: some View {
-        VStack(spacing: 8) {
-            headerBar
+        GeometryReader { available in
+            let compact = available.size.width < 1190
+            ScrollView {
+                VStack(spacing: compact ? 6 : 8) {
+                    headerBar(compact: compact)
 
-            if let plockStep = store.activePLockStepIndex {
-                pLockBanner(stepIndex: plockStep)
-            } else if store.mode == .song {
-                songChainBar
+                    if let plockStep = store.activePLockStepIndex {
+                        pLockBanner(stepIndex: plockStep)
+                    } else if store.mode == .song {
+                        songChainBar
+                    }
+
+                    TopControlBar(store: store, keyboard: keyboard, compact: compact)
+                    StepSequencerBar(store: store, keyboard: keyboard)
+                    InstrumentRackView(store: store, keyboard: keyboard, compact: compact)
+                    footerStatusBar(compact: compact)
+                }
+                .padding(.horizontal, compact ? 12 : 16)
+                .padding(.vertical, compact ? 9 : 14)
+                .frame(maxWidth: .infinity)
             }
-
-            TopControlBar(store: store, keyboard: keyboard)
-
-            StepSequencerBar(store: store, keyboard: keyboard)
-
-            InstrumentRackView(store: store, keyboard: keyboard)
-
-            footerStatusBar
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
         // Outer iridescent hairline Groovebox bezel (inside safe area — never overlapped by macOS title bar!)
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -43,7 +52,7 @@ public struct DrumSoupMainView: View {
         .overlay(alignment: .topTrailing)    { HardwareScrew().padding(10).allowsHitTesting(false) }
         .overlay(alignment: .bottomLeading)  { HardwareScrew().padding(10).allowsHitTesting(false) }
         .overlay(alignment: .bottomTrailing) { HardwareScrew().padding(10).allowsHitTesting(false) }
-        .frame(minWidth: 1220, minHeight: 690, alignment: .top)
+        .frame(minWidth: Self.minimumWidth, minHeight: Self.minimumHeight, alignment: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(
             ZStack {
@@ -62,43 +71,59 @@ public struct DrumSoupMainView: View {
             .ignoresSafeArea()
         )
         .background(
-            KeyEventCaptureView(store: store, keyboard: keyboard)
+            KeyEventCaptureView(store: store, keyboard: keyboard, scope: .performance(standalone: standalone),
+                                suspended: showSettingsSheet)
         )
+        .onAppear {
+            if !standalone && store.keyboardCaptureEnabled {
+                store.keyboardCaptureEnabled = false
+                store.statusBanner = ""
+            }
+        }
+        .onChange(of: store.keyboardCaptureEnabled) { _, enabled in
+            if !enabled { keyboard.releaseHeldInputs(store: store) }
+        }
+        .onChange(of: showSettingsSheet) { _, presented in
+            if presented { keyboard.releaseHeldInputs(store: store) }
+        }
         .sheet(isPresented: $showSettingsSheet) {
             SettingsAndKeyLearnSheet(store: store, keyboard: keyboard)
         }
     }
 
     // MARK: - Boutique Groovebox Header Bar
-    private var headerBar: some View {
-        HStack(spacing: 12) {
+    private func headerBar(compact: Bool) -> some View {
+        HStack(spacing: compact ? 8 : 12) {
             // OP-1 inspired speaker grille dot matrix
-            SpeakerGrilleMatrix(columns: 7, rows: 3)
-                .padding(.leading, 14)
+            if !compact {
+                SpeakerGrilleMatrix(columns: 7, rows: 3)
+                    .padding(.leading, 14)
+                    .accessibilityHidden(true)
+            }
 
             // Shimmering Iridescent DRUMSOUP IMPACT Emblem
             HStack(spacing: 6) {
                 Text("DRUM")
-                    .font(.system(size: 18, weight: .black, design: .rounded))
+                    .font(.system(size: compact ? 14 : 18, weight: .black, design: .rounded))
                     .foregroundColor(.white)
                 + Text("SOUP")
-                    .font(.system(size: 18, weight: .black, design: .rounded))
+                    .font(.system(size: compact ? 14 : 18, weight: .black, design: .rounded))
                     .foregroundStyle(DSTheme.iridescentGradient)
                 + Text(" IMPACT")
-                    .font(.system(size: 15, weight: .heavy, design: .rounded))
+                    .font(.system(size: compact ? 12 : 15, weight: .heavy, design: .rounded))
                     .foregroundColor(.white.opacity(0.86))
-
-                Text("v0.3.0 · AUv3")
-                    .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                    .foregroundColor(DSTheme.textMuted)
-                    .padding(.top, 2)
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.72)
+            .layoutPriority(1)
 
             // Live Pattern Telemetry Pills
             HStack(spacing: 5) {
                 badgePill(l10n.t("header.bankBadge", store.bankLetter(store.activeBank), store.activePattern + 1), color: DSTheme.ledBlue)
-                badgePill(l10n.t("header.stepsBadge", store.patternSnapshot.length), color: DSTheme.textPrimary)
-                badgePill(timeDivLabel(store.patternSnapshot.timeDivision), color: DSTheme.textSecondary)
+                if !compact {
+                    badgePill(l10n.t("header.stepsBadge", store.patternSnapshot.length), color: DSTheme.textPrimary)
+                    badgePill(timeDivLabel(store.patternSnapshot.timeDivision), color: DSTheme.textSecondary)
+                }
                 if store.patternSnapshot.polyrhythm {
                     badgePill("POLY", color: DSTheme.ledPurple)
                 }
@@ -134,7 +159,7 @@ public struct DrumSoupMainView: View {
             }
             .buttonStyle(.plain)
 
-            // Focus Zone Pill (Tab)
+            // Focus zone for performance shortcuts
             Button {
                 let zones = KeyboardFocusZone.allCases
                 if let idx = zones.firstIndex(of: store.focusZone) {
@@ -143,13 +168,15 @@ public struct DrumSoupMainView: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text(l10n.t("header.focus"))
-                        .font(.system(size: 8.5, weight: .bold, design: .monospaced))
-                        .foregroundColor(DSTheme.textMuted)
+                    if !compact {
+                        Text(l10n.t("header.focus"))
+                            .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                            .foregroundColor(DSTheme.textMuted)
+                    }
                     Text(store.focusZone.localizedName(l10n))
                         .font(.system(size: 9.5, weight: .bold))
                         .foregroundColor(DSTheme.focusGold)
-                    KeycapBadge("⇥", accent: DSTheme.focusGold)
+                    KeycapBadge("⌃⇥", accent: DSTheme.focusGold)
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 5)
@@ -161,9 +188,28 @@ public struct DrumSoupMainView: View {
             }
             .buttonStyle(.plain)
 
-            // Keyboard Capture Toggle Pill (shows active layout short code, e.g. DE / EN)
+            Button {
+                store.undoEdit()
+            } label: {
+                Label(l10n.t("header.undo"), systemImage: "arrow.uturn.backward")
+                    .labelStyle(.iconOnly)
+            }
+            .help(l10n.t("header.undo"))
+            .disabled(!store.canUndoEdit)
+
+            Button {
+                store.redoEdit()
+            } label: {
+                Label(l10n.t("header.redo"), systemImage: "arrow.uturn.forward")
+                    .labelStyle(.iconOnly)
+            }
+            .help(l10n.t("header.redo"))
+            .disabled(!store.canRedoEdit)
+
+            // Performance mode is opt-in in a plug-in editor.
             Button {
                 store.keyboardCaptureEnabled.toggle()
+                store.statusBanner = ""
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: store.keyboardCaptureEnabled ? "keyboard.fill" : "keyboard")
@@ -186,6 +232,8 @@ public struct DrumSoupMainView: View {
             }
             .buttonStyle(.plain)
             .help(l10n.t("header.keysTooltip"))
+            .accessibilityLabel(l10n.t("header.performanceKeys"))
+            .accessibilityValue(l10n.t(store.keyboardCaptureEnabled ? "a11y.on" : "a11y.off"))
 
             // Settings, Language & Key-Learn Button
             Button {
@@ -207,7 +255,7 @@ public struct DrumSoupMainView: View {
                 )
             }
             .buttonStyle(.plain)
-            .padding(.trailing, 14)
+            .padding(.trailing, compact ? 0 : 14)
         }
         .padding(.vertical, 2)
     }
@@ -231,8 +279,10 @@ public struct DrumSoupMainView: View {
             Spacer()
 
             Button(l10n.t("plock.clearAll")) {
-                store.bridge.clearStepPLocks(forTrack: trackIdx, step: stepIndex)
-                store.refreshSnapshots()
+                store.performUndoableEdit(l10n.t("plock.clearAll")) {
+                    store.bridge.clearStepPLocks(forTrack: trackIdx, step: stepIndex)
+                    store.refreshSnapshots()
+                }
             }
             .font(.system(size: 10, weight: .semibold))
 
@@ -288,13 +338,14 @@ public struct DrumSoupMainView: View {
     }
 
     // MARK: - Footer Status Strip
-    private var footerStatusBar: some View {
+    private func footerStatusBar(compact: Bool) -> some View {
         let padStart = keyboard.keyLabel(for: .padKick)
         let padEnd = keyboard.keyLabel(for: .padFM)
         let pLockKey = keyboard.keyLabel(for: .togglePLock)
-        let bannerText = store.statusBanner.isEmpty
+        let readyText = store.keyboardCaptureEnabled
             ? l10n.t("footer.ready", padStart, padEnd, pLockKey)
-            : store.statusBanner
+            : l10n.t("footer.keysDisabled")
+        let bannerText = store.statusBanner.isEmpty ? readyText : store.statusBanner
 
         return HStack(spacing: 12) {
             HStack(spacing: 6) {
@@ -311,11 +362,13 @@ public struct DrumSoupMainView: View {
 
             Spacer()
 
-            Text(l10n.t("footer.hints", padStart, padEnd, pLockKey))
-                .font(.system(size: 9, weight: .medium, design: .monospaced))
-                .foregroundColor(DSTheme.textMuted)
-                .lineLimit(1)
-                .padding(.trailing, 14)
+            if !compact && store.keyboardCaptureEnabled {
+                Text(l10n.t("footer.hints", padStart, padEnd, pLockKey))
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundColor(DSTheme.textMuted)
+                    .lineLimit(1)
+                    .padding(.trailing, 14)
+            }
         }
         .padding(.vertical, 5)
         .background(
@@ -350,14 +403,20 @@ public struct DrumSoupMainView: View {
     }
 }
 
-// MARK: - AppKit Local NSEvent Key Monitor (works in both Standalone macOS App & AUv3 Window!)
+// Local capture respects the active editor window and the Settings sheet's Key Learn scope.
+struct KeyEventCaptureView: NSViewRepresentable {
+    enum Scope {
+        case performance(standalone: Bool)
+        case keyLearn
+    }
 
-private struct KeyEventCaptureView: NSViewRepresentable {
     let store: DrumSoupStore
     let keyboard: DrumSoupKeyboardController
+    let scope: Scope
+    var suspended = false
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(store: store, keyboard: keyboard)
+        Coordinator(store: store, keyboard: keyboard, scope: scope)
     }
 
     func makeNSView(context: Context) -> NSView {
@@ -367,66 +426,155 @@ private struct KeyEventCaptureView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        context.coordinator.hostView = nsView
+        context.coordinator.update(suspended: suspended)
     }
 
     static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
         coordinator.removeMonitors()
     }
 
-    final class Coordinator {
+    @MainActor
+    final class Coordinator: NSObject {
         let store: DrumSoupStore
         let keyboard: DrumSoupKeyboardController
-        weak var hostView: NSView?
-        private var keyDownMonitor: Any?
-        private var keyUpMonitor: Any?
+        let scope: Scope
+        private var suspended = false
+        private var performanceEnabled = false
+        private weak var hostView: NSView?
+        private var eventMonitor: Any?
+        private var mouseMonitor: Any?
+        private var pointerFocusIsInsideEditor: Bool?
 
-        init(store: DrumSoupStore, keyboard: DrumSoupKeyboardController) {
+        init(store: DrumSoupStore, keyboard: DrumSoupKeyboardController, scope: Scope) {
             self.store = store
             self.keyboard = keyboard
+            self.scope = scope
         }
 
         func installMonitors(for view: NSView) {
-            self.hostView = view
-            keyDownMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self = self else { return event }
-                if let win = self.hostView?.window,
-                   let keyWin = NSApp.keyWindow,
-                   keyWin != win && keyWin.sheetParent != win {
-                    return event
-                }
-                if let firstResp = NSApp.keyWindow?.firstResponder, firstResp is NSTextView {
-                    return event
-                }
-                var handled = false
-                MainActor.assumeIsolated {
-                    handled = self.keyboard.handleKeyDown(event, store: self.store)
-                }
+            hostView = view
+            eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+                let handled = MainActor.assumeIsolated { self?.handle(event) == true }
                 return handled ? nil : event
             }
 
-            keyUpMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyUp) { [weak self] event in
-                guard let self = self else { return event }
-                if let win = self.hostView?.window,
-                   let keyWin = NSApp.keyWindow,
-                   keyWin != win && keyWin.sheetParent != win {
-                    return event
-                }
-                var handled = false
+            guard case .performance = scope else { return }
+            mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
                 MainActor.assumeIsolated {
-                    handled = self.keyboard.handleKeyUp(event, store: self.store)
+                    self?.updatePointerFocus(from: event)
                 }
-                return handled ? nil : event
+                return event
             }
+            let notifications = NotificationCenter.default
+            notifications.addObserver(self, selector: #selector(windowLostFocus(_:)),
+                                      name: NSWindow.didResignKeyNotification, object: nil)
+            notifications.addObserver(self, selector: #selector(windowLostFocus(_:)),
+                                      name: NSWindow.willCloseNotification, object: nil)
+            notifications.addObserver(self, selector: #selector(applicationLostFocus),
+                                      name: NSApplication.didResignActiveNotification, object: nil)
+        }
+
+        func update(suspended: Bool) {
+            self.suspended = suspended
+            let captureEnabled = store.keyboardCaptureEnabled && !suspended
+            if captureEnabled != performanceEnabled {
+                performanceEnabled = captureEnabled
+                pointerFocusIsInsideEditor = nil
+            }
+        }
+
+        private func handle(_ event: NSEvent) -> Bool {
+            guard !suspended,
+                  let window = hostView?.window,
+                  NSApp.keyWindow === window,
+                  event.window === window,
+                  !(window.firstResponder is NSTextView) else {
+                if case .performance = scope { keyboard.releaseHeldInputs(store: store) }
+                return false
+            }
+
+            switch scope {
+            case .keyLearn:
+                guard event.type == .keyDown else { return false }
+                return keyboard.handleLearningKeyDown(event, store: store)
+            case .performance(let standalone):
+                guard standalone || editorOwnsFocus(in: window) else {
+                    keyboard.releaseHeldInputs(store: store)
+                    return false
+                }
+                if event.type == .keyUp {
+                    return keyboard.handleKeyUp(event, store: store)
+                }
+                if standalone,
+                   event.charactersIgnoringModifiers?.lowercased() == "z",
+                   event.modifierFlags.contains(.command),
+                   event.modifierFlags.intersection([.option, .control]).isEmpty {
+                    if event.modifierFlags.contains(.shift), store.canRedoEdit {
+                        store.redoEdit()
+                        return true
+                    }
+                    if !event.modifierFlags.contains(.shift), store.canUndoEdit {
+                        store.undoEdit()
+                        return true
+                    }
+                }
+                let handled = keyboard.handleKeyDown(event, store: store, allowsStandaloneShortcuts: standalone)
+                if !handled && event.keyCode == 48 {
+                    keyboard.releaseHeldInputs(store: store)
+                }
+                return handled
+            }
+        }
+
+        private func editorOwnsFocus(in window: NSWindow) -> Bool {
+            if pointerFocusIsInsideEditor == false { return false }
+            var ancestor = hostView
+            while let view = ancestor {
+                if view is NSHostingView<DrumSoupMainView> {
+                    if let responder = window.firstResponder as? NSView {
+                        return responder === view || responder.isDescendant(of: view) ||
+                            (responder === window.contentView && pointerFocusIsInsideEditor == true)
+                    }
+                    break
+                }
+                ancestor = view.superview
+            }
+            return pointerFocusIsInsideEditor == true
+        }
+
+        private func updatePointerFocus(from event: NSEvent) {
+            guard let view = hostView,
+                  let window = view.window,
+                  event.window === window,
+                  view.bounds.contains(view.convert(event.locationInWindow, from: nil)) else {
+                loseFocus()
+                pointerFocusIsInsideEditor = false
+                return
+            }
+            pointerFocusIsInsideEditor = true
+        }
+
+        @objc private func windowLostFocus(_ notification: Notification) {
+            guard let window = notification.object as? NSWindow, window === hostView?.window else { return }
+            loseFocus()
+        }
+
+        @objc private func applicationLostFocus() {
+            loseFocus()
+        }
+
+        private func loseFocus() {
+            pointerFocusIsInsideEditor = nil
+            keyboard.releaseHeldInputs(store: store)
         }
 
         func removeMonitors() {
-            if let m = keyDownMonitor { NSEvent.removeMonitor(m); keyDownMonitor = nil }
-            if let m = keyUpMonitor { NSEvent.removeMonitor(m); keyUpMonitor = nil }
-        }
-
-        deinit {
-            removeMonitors()
+            if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
+            if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+            eventMonitor = nil
+            mouseMonitor = nil
+            NotificationCenter.default.removeObserver(self)
+            if case .performance = scope { loseFocus() }
         }
     }
 }

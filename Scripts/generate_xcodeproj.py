@@ -2,7 +2,7 @@
 import hashlib
 import os
 
-ROOT = "/Users/andreas/Code/DrumSoup"
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 PROJ_DIR = os.path.join(ROOT, "DrumSoup.xcodeproj")
 SCHEME_DIR = os.path.join(PROJ_DIR, "xcshareddata", "xcschemes")
 os.makedirs(SCHEME_DIR, exist_ok=True)
@@ -387,7 +387,6 @@ COMMON_PROJ_SETTINGS = """
 				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
-				ENABLE_HARDENED_RUNTIME = NO;
 				HEADER_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(SRCROOT)/Shared",
@@ -412,6 +411,7 @@ w(f"""\t\t{PROJ_CFG_DEBUG} /* Debug */ = {{
 w(f"""\t\t{PROJ_CFG_RELEASE} /* Release */ = {{
 \t\t\tisa = XCBuildConfiguration;
 \t\t\tbuildSettings = {{{COMMON_PROJ_SETTINGS}
+\t\t\t\tENABLE_HARDENED_RUNTIME = YES;
 \t\t\t\tGCC_OPTIMIZATION_LEVEL = 3;
 \t\t\t\tSWIFT_OPTIMIZATION_LEVEL = "-O";
 \t\t\t}};
@@ -441,7 +441,7 @@ for cfg_id, name in [(AU_CFG_DEBUG, "Debug"), (AU_CFG_RELEASE, "Release")]:
 \t\t\t\tCODE_SIGN_ENTITLEMENTS = "DrumSoupAU/DrumSoupAU.entitlements";
 \t\t\t\tINFOPLIST_FILE = "DrumSoupAU/Info.plist";
 \t\t\t\tLD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks");
-\t\t\t\tOTHER_LDFLAGS = ("$(inherited)", "-framework", "AudioToolbox", "-framework", "AVFoundation", "-framework", "CoreAudioKit");
+\t\t\t\tOTHER_LDFLAGS = ("$(inherited)", "-framework", "AudioToolbox", "-framework", "AVFoundation", "-framework", "CoreAudioKit", "-framework", "CoreMIDI");
 \t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = "com.drumsoup.app.DrumSoupAU";
 \t\t\t\tPRODUCT_NAME = "$(TARGET_NAME)";
 \t\t\t\tSKIP_INSTALL = YES;

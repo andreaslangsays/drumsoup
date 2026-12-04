@@ -17,8 +17,9 @@ public enum KeyboardFocusZone: String, CaseIterable, Equatable {
     case globalGroove = "focus.globalGroove"
 
     @MainActor
-    public func localizedName(_ l10n: LocalizationManager = .shared) -> String {
-        l10n.t(rawValue)
+    public func localizedName(_ manager: LocalizationManager? = nil) -> String {
+        let l10n = manager ?? .shared
+        return l10n.t(rawValue)
     }
 }
 
@@ -40,19 +41,45 @@ public enum CopyEraseSubMode: Equatable {
 public final class DrumSoupTelemetry: ObservableObject {
     @Published public var isPlaying: Bool = false
     @Published public var currentMasterStep: Int = 0
-    @Published public var currentTrackSteps: [Int] = Array(repeating: 0, count: 10)
+    @Published public var currentTrackSteps: [Int] = Array(repeating: 0, count: Int(DSInstrumentCount.rawValue))
     @Published public var currentSongStep: Int = 0
     @Published public var peakMeterMix: Float = 0.0
-    @Published public var padFlashLevels: [Double] = Array(repeating: 0.0, count: 10)
+    @Published public var padFlashLevels: [Double] = Array(repeating: 0.0, count: Int(DSInstrumentCount.rawValue))
+}
+
+@MainActor
+public protocol DrumSoupEditorBackend: AnyObject {
+    var bridge: DrumSoupEngineBridge { get }
+    var parameterTree: AUParameterTree? { get }
 }
 
 @MainActor
 public final class DrumSoupStore: ObservableObject {
 
-    public let audioUnit: DrumSoupAudioUnit
+    public let backend: any DrumSoupEditorBackend
+    public let isRunningStandalone: Bool
     public let telemetry = DrumSoupTelemetry()
-    public var bridge: DrumSoupEngineBridge { audioUnit.bridge }
-    public var parameterTree: AUParameterTree? { audioUnit.parameterTree }
+    public var bridge: DrumSoupEngineBridge { backend.bridge }
+    public var parameterTree: AUParameterTree? { backend.parameterTree }
+    public var externalParameterChange: ((DrumSoupParamID, Float) -> Void)?
+    public var externalBeginParameterGesture: ((DrumSoupParamID) -> Void)?
+    public var externalEndParameterGesture: ((DrumSoupParamID) -> Void)?
+    private var activeParameterGestures: Set<DrumSoupParamID> = []
+
+    public func beginParameterGesture(_ pid: DrumSoupParamID) {
+        guard activePLockStepIndex == nil || !canPLockParameter(pid),
+              activeParameterGestures.insert(pid).inserted else { return }
+        externalBeginParameterGesture?(pid)
+        parameterTree?.parameter(withAddress: pid.rawValue)?.setValue(
+            value(for: pid), originator: paramObserverToken, atHostTime: 0, eventType: .touch)
+    }
+
+    public func endParameterGesture(_ pid: DrumSoupParamID) {
+        guard activeParameterGestures.remove(pid) != nil else { return }
+        externalEndParameterGesture?(pid)
+        parameterTree?.parameter(withAddress: pid.rawValue)?.setValue(
+            value(for: pid), originator: paramObserverToken, atHostTime: 0, eventType: .release)
+    }
 
     // Live parameter values mirrored from AUParameterTree
     @Published public var paramValues: [DrumSoupParamID: Float] = [:]
@@ -110,21 +137,26 @@ public final class DrumSoupStore: ObservableObject {
     private var displayOverrideClearTime: Date = .distantPast
 
     private var paramObserverToken: AUParameterObserverToken?
+    private var observedParameterTree: AUParameterTree?
     private var telemetryTimer: Timer?
-    private var lastFlashCounters: [UInt32] = Array(repeating: 0, count: 10)
+    private var lastProjectRevision: UInt64 = 0
+    private var lastFlashCounters: [UInt32] = Array(repeating: 0, count: Int(DSInstrumentCount.rawValue))
     private var tapTimes: [Date] = []
     private var lastStopTimes: [Date] = []
 
-    public init(audioUnit: DrumSoupAudioUnit) {
-        self.audioUnit = audioUnit
-        self.patternSnapshot = audioUnit.bridge.snapshotCurrentPattern()
-        self.settingsSnapshot = audioUnit.bridge.deviceSettings()
+    public init(backend: any DrumSoupEditorBackend, standalone: Bool = false) {
+        self.backend = backend
+        self.isRunningStandalone = standalone
+        self.editUndoManager.levelsOfUndo = 8
+        self.patternSnapshot = backend.bridge.snapshotCurrentPattern()
+        self.settingsSnapshot = backend.bridge.deviceSettings()
 
         for spec in DrumSoupParameterCatalog.allSpecs {
-            paramValues[spec.id] = audioUnit.bridge.getParameter(spec.id)
+            paramValues[spec.id] = backend.bridge.getParameter(spec.id)
         }
 
-        if let tree = audioUnit.parameterTree {
+        if let tree = backend.parameterTree {
+            self.observedParameterTree = tree
             self.paramObserverToken = tree.token(byAddingParameterObserver: { [weak self] address, value in
                 Task { @MainActor [weak self] in
                     guard let self = self else { return }
@@ -148,7 +180,7 @@ public final class DrumSoupStore: ObservableObject {
     deinit {
         telemetryTimer?.invalidate()
         if let token = paramObserverToken {
-            audioUnit.parameterTree?.removeParameterObserver(token)
+            observedParameterTree?.removeParameterObserver(token)
         }
     }
 
@@ -188,7 +220,7 @@ public final class DrumSoupStore: ObservableObject {
         var nextFlashes = telemetry.padFlashLevels
         var flashesChanged = false
 
-        for i in 0..<10 {
+        for i in 0..<Int(DSInstrumentCount.rawValue) {
             let ts = Int(bridge.currentTrackStep(i))
             if nextTrackSteps[i] != ts {
                 nextTrackSteps[i] = ts
@@ -210,6 +242,10 @@ public final class DrumSoupStore: ObservableObject {
         if trackStepsChanged { telemetry.currentTrackSteps = nextTrackSteps }
         if flashesChanged { telemetry.padFlashLevels = nextFlashes }
 
+        let revision = bridge.projectRevision()
+        if revision != lastProjectRevision {
+            refreshSnapshots()
+        }
         let b = Int(bridge.activeBank())
         let p = Int(bridge.activePattern())
         let pb = Int(bridge.pendingBank())
@@ -227,7 +263,16 @@ public final class DrumSoupStore: ObservableObject {
         if s != activeSong { activeSong = s; reloadCurrentSongEntries() }
         if telemetry.currentSongStep != ss { telemetry.currentSongStep = ss }
 
-        let liveBPM = bridge.getParameter(DSParamTempoBPM)
+        if parameterTree == nil {
+            for spec in DrumSoupParameterCatalog.allSpecs {
+                let value = bridge.getParameter(spec.id)
+                if abs((paramValues[spec.id] ?? value) - value) > 0.0005 {
+                    paramValues[spec.id] = value
+                }
+            }
+        }
+        let hostBPM = bridge.hostTempo()
+        let liveBPM = hostBPM > 0 ? Float(hostBPM) : bridge.getParameter(DSParamTempoBPM)
         if abs((paramValues[DSParamTempoBPM] ?? 120) - liveBPM) > 0.05 {
             paramValues[DSParamTempoBPM] = liveBPM
         }
@@ -237,9 +282,6 @@ public final class DrumSoupStore: ObservableObject {
         if abs(telemetry.peakMeterMix - clampedPeak) > 0.008 {
             telemetry.peakMeterMix = clampedPeak
         }
-        if peak > 0.001 {
-            bridge.decayMeters()
-        }
 
         if displayOverrideText != nil && Date() > displayOverrideClearTime {
             displayOverrideText = nil
@@ -247,6 +289,7 @@ public final class DrumSoupStore: ObservableObject {
     }
 
     public func refreshSnapshots() {
+        lastProjectRevision = bridge.projectRevision()
         patternSnapshot = bridge.snapshotCurrentPattern()
         settingsSnapshot = bridge.deviceSettings()
         activeBank = Int(bridge.activeBank())
@@ -314,12 +357,13 @@ public final class DrumSoupStore: ObservableObject {
             return
         }
 
+        let isolatedGesture = !activeParameterGestures.contains(pid)
+        if isolatedGesture { beginParameterGesture(pid) }
+        defer { if isolatedGesture { endParameterGesture(pid) } }
         paramValues[pid] = clamped
-        if let param = parameterTree?.parameter(withAddress: AUParameterAddress(pid.rawValue)) {
-            param.setValue(clamped, originator: paramObserverToken)
-        } else {
-            bridge.setParameter(pid, value: clamped)
-        }
+        externalParameterChange?(pid, clamped)
+        bridge.setParameter(pid, value: clamped)
+        parameterTree?.parameter(withAddress: pid.rawValue)?.setValue(clamped, originator: paramObserverToken)
     }
 
     public func toggleSwitchParameter(_ pid: DrumSoupParamID, allowPLock: Bool = true) {
@@ -361,10 +405,6 @@ public final class DrumSoupStore: ObservableObject {
             telemetry.isPlaying = true
             statusBanner = l10n.t("status.playing", bankLetter(activeBank), activePattern + 1)
         }
-    }
-
-    public var isRunningStandalone: Bool {
-        Bundle.main.bundleURL.pathExtension == "app"
     }
 
     public func pressStop() {
@@ -460,7 +500,7 @@ public final class DrumSoupStore: ObservableObject {
 
         switch copyEraseMode {
         case .eraseSelectTarget:
-            bridge.eraseTrack(idx)
+            performUndoableEdit(l10n.t("status.trackErased", DrumSoupParameterCatalog.instrumentNames[idx])) { bridge.eraseTrack(idx) }
             copyEraseMode = .none
             refreshSnapshots()
             statusBanner = l10n.t("status.trackErased", DrumSoupParameterCatalog.instrumentNames[idx])
@@ -470,7 +510,7 @@ public final class DrumSoupStore: ObservableObject {
             statusBanner = l10n.t("status.copyTrackSource", DrumSoupParameterCatalog.instrumentNames[idx])
             return
         case .copyTrackSelectDest(let sb, let sp, let st):
-            bridge.copyTrack(fromBank: sb, pattern: sp, track: st, toBank: activeBank, pattern: activePattern, track: idx)
+            performUndoableEdit(l10n.t("top.copy")) { bridge.copyTrack(fromBank: sb, pattern: sp, track: st, toBank: activeBank, pattern: activePattern, track: idx) }
             copyEraseMode = .none
             refreshSnapshots()
             statusBanner = l10n.t("status.copyTrackDone", DrumSoupParameterCatalog.instrumentNames[idx])
@@ -591,27 +631,27 @@ public final class DrumSoupStore: ObservableObject {
         switch copyEraseMode {
         case .eraseSelectBank:
             if index0To15 < 4 {
-                bridge.eraseBank(index0To15)
+                performUndoableEdit(l10n.t("top.erase")) { bridge.eraseBank(index0To15) }
                 copyEraseMode = .none
                 refreshSnapshots()
                 statusBanner = l10n.t("status.bankErased", bankLetter(index0To15))
             }
             return
         case .eraseSelectPattern:
-            bridge.erasePattern(inBank: activeBank, pattern: index0To15)
+            performUndoableEdit(l10n.t("top.erase")) { bridge.erasePattern(inBank: activeBank, pattern: index0To15) }
             copyEraseMode = .none
             refreshSnapshots()
             statusBanner = l10n.t("status.patternErased", bankLetter(activeBank), index0To15 + 1)
             return
         case .eraseSelectSong:
-            bridge.eraseSong(index0To15)
+            performUndoableEdit(l10n.t("top.erase")) { bridge.eraseSong(index0To15) }
             copyEraseMode = .none
             reloadCurrentSongEntries()
             statusBanner = l10n.t("status.songErased", index0To15 + 1)
             return
         case .copyBankSelectDest(let srcBank):
             if index0To15 < 4 {
-                bridge.copyBank(srcBank, toBank: index0To15)
+                performUndoableEdit(l10n.t("top.copy")) { bridge.copyBank(srcBank, toBank: index0To15) }
                 copyEraseMode = .none
                 refreshSnapshots()
                 statusBanner = l10n.t("status.bankCopied", bankLetter(srcBank), bankLetter(index0To15))
@@ -715,17 +755,17 @@ public final class DrumSoupStore: ObservableObject {
         if shiftHeld {
             switch target {
             case .pattern:
-                bridge.revertCurrentPattern()
+                performUndoableEdit(l10n.t("status.patternReverted")) { bridge.revertCurrentPattern() }
                 refreshSnapshots()
                 showDisplayText("REV")
                 statusBanner = l10n.t("status.patternReverted")
             case .bank:
-                bridge.revertCurrentBank()
+                performUndoableEdit(l10n.t("status.bankReverted")) { bridge.revertCurrentBank() }
                 refreshSnapshots()
                 showDisplayText("REV")
                 statusBanner = l10n.t("status.bankReverted")
             case .song:
-                bridge.revertSongs()
+                performUndoableEdit(l10n.t("status.songsReverted")) { bridge.revertSongs() }
                 reloadCurrentSongEntries()
                 showDisplayText("REV")
                 statusBanner = l10n.t("status.songsReverted")
@@ -763,7 +803,7 @@ public final class DrumSoupStore: ObservableObject {
     public func pressMuteButton() {
         let l10n = LocalizationManager.shared
         if shiftHeld {
-            for i in 0..<10 {
+            for i in 0..<Int(DSInstrumentCount.rawValue) {
                 let pid = DrumSoupParamID(rawValue: DSParamMuteKick.rawValue + UInt64(i))
                 setParameter(pid, value: 0.0, allowPLock: false)
             }
@@ -779,7 +819,7 @@ public final class DrumSoupStore: ObservableObject {
     public func pressSoloButton() {
         let l10n = LocalizationManager.shared
         if shiftHeld {
-            for i in 0..<10 {
+            for i in 0..<Int(DSInstrumentCount.rawValue) {
                 let pid = DrumSoupParamID(rawValue: DSParamSoloKick.rawValue + UInt64(i))
                 setParameter(pid, value: 0.0, allowPLock: false)
             }
@@ -958,31 +998,79 @@ public final class DrumSoupStore: ObservableObject {
 
     // MARK: - Preset Export / Import (JSON)
 
+    public static let maximumPresetBytes = 32 * 1024 * 1024
+    private let editUndoManager = UndoManager()
+    @Published public private(set) var canUndoEdit = false
+    @Published public private(set) var canRedoEdit = false
+
+    public func performUndoableEdit(_ name: String, _ edit: () throws -> Void) rethrows {
+        let before = bridge.captureUndoState()
+        try edit()
+        guard !before.matches(bridge.captureUndoState()) else { return }
+        editUndoManager.beginUndoGrouping()
+        registerUndoRestoring(before, name: name)
+        editUndoManager.endUndoGrouping()
+        updateUndoAvailability()
+    }
+
+    private func registerUndoRestoring(_ state: DrumSoupUndoSnapshot, name: String) {
+        editUndoManager.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                let current = store.bridge.captureUndoState()
+                store.bridge.restoreUndoState(state)
+                store.syncRestoredState()
+                store.registerUndoRestoring(current, name: name)
+            }
+        }
+        editUndoManager.setActionName(name)
+    }
+
+    public func undoEdit() {
+        guard canUndoEdit else { return }
+        editUndoManager.undo()
+        updateUndoAvailability()
+        statusBanner = LocalizationManager.shared.t("status.editUndone")
+    }
+
+    public func redoEdit() {
+        guard canRedoEdit else { return }
+        editUndoManager.redo()
+        updateUndoAvailability()
+        statusBanner = LocalizationManager.shared.t("status.editRedone")
+    }
+
+    private func updateUndoAvailability() {
+        canUndoEdit = editUndoManager.canUndo
+        canRedoEdit = editUndoManager.canRedo
+    }
+
     public func exportPresetJSON() throws -> Data {
         let dict = bridge.exportFullStateDictionary()
-        return try JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted, .sortedKeys])
+        return try JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys])
     }
 
     public func importPresetJSON(_ data: Data) throws {
-        guard let dict = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        guard data.count <= Self.maximumPresetBytes,
+              let dict = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              bridge.importFullStateDictionary(dict) else {
             throw NSError(domain: "DrumSoup", code: 1, userInfo: [NSLocalizedDescriptionKey: LocalizationManager.shared.t("status.invalidPreset")])
         }
-        bridge.importFullStateDictionary(dict)
-        audioUnit.syncParameterTreeFromEngine()
+        syncRestoredState()
+        statusBanner = LocalizationManager.shared.t("status.presetLoaded")
+    }
+
+    public func refreshFromBackend() { syncRestoredState() }
+
+    private func syncRestoredState() {
         for spec in DrumSoupParameterCatalog.allSpecs {
             paramValues[spec.id] = bridge.getParameter(spec.id)
         }
         refreshSnapshots()
-        statusBanner = LocalizationManager.shared.t("status.presetLoaded")
     }
 
     public func resetFactoryPreset() {
         bridge.loadFactoryPreset()
-        audioUnit.syncParameterTreeFromEngine()
-        for spec in DrumSoupParameterCatalog.allSpecs {
-            paramValues[spec.id] = bridge.getParameter(spec.id)
-        }
-        refreshSnapshots()
+        syncRestoredState()
         statusBanner = LocalizationManager.shared.t("status.factoryLoaded")
     }
 

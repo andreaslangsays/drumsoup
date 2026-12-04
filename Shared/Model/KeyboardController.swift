@@ -53,8 +53,8 @@ public enum KeyboardAction: String, CaseIterable, Codable, Identifiable {
     }
 
     @MainActor
-    public func localizedName(_ l10n: LocalizationManager = .shared) -> String {
-        l10n.t(localizationKey)
+    public func localizedName(_ l10n: LocalizationManager? = nil) -> String {
+        (l10n ?? .shared).t(localizationKey)
     }
 
     public var padInstrument: DrumSoupInstrumentID? {
@@ -155,6 +155,7 @@ public final class DrumSoupKeyboardController: ObservableObject {
     private var layoutsByID: [String: KeyboardLayoutDefinition] = [:]
     private var activeFallbacks: [UInt16: String] = [:]
     private var activeHeldStripSegments: Set<Int> = []
+    private var heldActionsByKeyCode: [UInt16: KeyboardAction] = [:]
 
     public init() {
         loadBundledLayouts()
@@ -355,32 +356,45 @@ public final class DrumSoupKeyboardController: ObservableObject {
     // MARK: - Key Down / Key Up Dispatch
 
     @discardableResult
-    public func handleKeyDown(_ event: NSEvent, store: DrumSoupStore) -> Bool {
+    public func handleLearningKeyDown(_ event: NSEvent, store: DrumSoupStore) -> Bool {
+        guard let learnTarget = learningAction,
+              !event.modifierFlags.contains(.command),
+              !event.isARepeat,
+              let token = tokenFromEvent(event),
+              token.value != "tab" else { return false }
+        if token.value == "escape" {
+            cancelLearning()
+        } else {
+            assign(token: token, to: learnTarget)
+            let l10n = LocalizationManager.shared
+            store.statusBanner = l10n.t("status.keyAssigned", token.label, learnTarget.localizedName(l10n))
+        }
+        return true
+    }
+
+    @discardableResult
+    public func handleKeyDown(
+        _ event: NSEvent,
+        store: DrumSoupStore,
+        allowsStandaloneShortcuts: Bool = false
+    ) -> Bool {
+        guard store.keyboardCaptureEnabled else { return false }
         let l10n = LocalizationManager.shared
-        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard !mods.isSuperset(of: [.control, .option]) else { return false }
         if mods.contains(.command) {
-            if event.charactersIgnoringModifiers?.lowercased() == "s" {
+            guard allowsStandaloneShortcuts,
+                  mods == .command,
+                  event.charactersIgnoringModifiers?.lowercased() == "s" else { return false }
+            if !event.isARepeat {
                 store.bridge.saveCurrentPattern()
                 store.showDisplayText("SAV")
                 store.statusBanner = l10n.t("status.patternSaved", store.bankLetter(store.activeBank), store.activePattern + 1)
-                return true
             }
-            return false
-        }
-
-        guard let token = tokenFromEvent(event) else { return false }
-
-        if let learnTarget = learningAction {
-            if token.value == "escape" {
-                cancelLearning()
-                return true
-            }
-            assign(token: token, to: learnTarget)
-            store.statusBanner = l10n.t("status.keyAssigned", token.label, learnTarget.localizedName(l10n))
             return true
         }
 
-        guard store.keyboardCaptureEnabled else { return false }
+        guard let token = tokenFromEvent(event) else { return false }
 
         let shift = mods.contains(.shift)
         let option = mods.contains(.option)
@@ -388,6 +402,7 @@ public final class DrumSoupKeyboardController: ObservableObject {
         lastPressedKeyLabel = token.label
 
         if token.value == "escape" {
+            releaseHeldInputs(store: store)
             store.pLockEditingStep = nil
             store.heldStepForEdit = nil
             store.copyEraseMode = .none
@@ -401,6 +416,7 @@ public final class DrumSoupKeyboardController: ObservableObject {
         }
 
         if token.value == "tab" {
+            guard ctrl, !option else { return false }
             let zones = KeyboardFocusZone.allCases
             if let idx = zones.firstIndex(of: store.focusZone) {
                 let nextIdx = shift ? (idx - 1 + zones.count) % zones.count : (idx + 1) % zones.count
@@ -434,11 +450,10 @@ public final class DrumSoupKeyboardController: ObservableObject {
             return false
         }
 
-        if event.isARepeat && (action.padInstrument != nil || action == .playPause || action == .stop || action == .record) {
-            return true
-        }
+        if event.isARepeat { return true }
 
         if let inst = action.padInstrument {
+            heldActionsByKeyCode[event.keyCode] = action
             store.handlePadPress(inst,
                                  velocity: shift ? 1.0 : 0.84,
                                  forceAccent: shift,
@@ -464,6 +479,7 @@ public final class DrumSoupKeyboardController: ObservableObject {
         case .modeAccent:
             store.pressModeButton(.accent)
         case .modeColor:
+            heldActionsByKeyCode[event.keyCode] = action
             if shift {
                 store.colorLocked.toggle()
                 store.colorHeld = false
@@ -522,11 +538,13 @@ public final class DrumSoupKeyboardController: ObservableObject {
                 store.showDisplayText(roller ? "ROL" : "LOP")
                 store.statusBanner = l10n.t(roller ? "status.rollerMode" : "status.looperMode")
             }
-        case .strip1_4:  engageStrip(1, store: store)
-        case .strip1_8:  engageStrip(2, store: store)
-        case .strip1_16: engageStrip(3, store: store)
-        case .strip1_32: engageStrip(4, store: store)
+        case .strip1_4, .strip1_8, .strip1_16, .strip1_32:
+            heldActionsByKeyCode[event.keyCode] = action
+            if let segment = stripSegment(for: action) {
+                engageStrip(segment, store: store)
+            }
         case .holdLastStep:
+            heldActionsByKeyCode[event.keyCode] = action
             store.lastStepHeld = true
             store.statusBanner = l10n.t("status.lastStepActive")
         case .toggleErase:
@@ -535,6 +553,7 @@ public final class DrumSoupKeyboardController: ObservableObject {
                (store.pLockEditingStep != nil || shift) {
                 store.resetParameterToDefaultOrRemovePLock(focusedPID)
             } else {
+                heldActionsByKeyCode[event.keyCode] = action
                 store.bridge.setLiveEraseHeld(true)
                 store.pressEraseButton()
             }
@@ -548,47 +567,61 @@ public final class DrumSoupKeyboardController: ObservableObject {
 
     @discardableResult
     public func handleKeyUp(_ event: NSEvent, store: DrumSoupStore) -> Bool {
-        guard store.keyboardCaptureEnabled, learningAction == nil else { return false }
-        guard let token = tokenFromEvent(event) else { return false }
-        guard let action = bindings.first(where: { $0.value == token })?.key else { return false }
+        guard let action = heldActionsByKeyCode.removeValue(forKey: event.keyCode) else { return false }
+        release(action, store: store)
+        return true
+    }
 
-        if let inst = action.padInstrument {
-            store.handlePadRelease(inst)
-            return true
+    public func releaseHeldInputs(store: DrumSoupStore) {
+        let actions = Array(heldActionsByKeyCode.values)
+        heldActionsByKeyCode.removeAll()
+        for action in actions {
+            release(action, store: store)
         }
+    }
 
+    private func release(_ action: KeyboardAction, store: DrumSoupStore) {
+        if let instrument = action.padInstrument {
+            store.handlePadRelease(instrument)
+            return
+        }
+        if let segment = stripSegment(for: action) {
+            releaseStrip(segment, store: store)
+            return
+        }
         switch action {
         case .modeColor:
-            if !store.colorLocked {
-                store.colorHeld = false
-            }
-            return true
-        case .strip1_4:  releaseStrip(1, store: store); return true
-        case .strip1_8:  releaseStrip(2, store: store); return true
-        case .strip1_16: releaseStrip(3, store: store); return true
-        case .strip1_32: releaseStrip(4, store: store); return true
+            if !store.colorLocked { store.colorHeld = false }
         case .holdLastStep:
             store.lastStepHeld = false
-            return true
         case .toggleErase:
             store.bridge.setLiveEraseHeld(false)
-            return true
         default:
-            return false
+            break
+        }
+    }
+
+    private func stripSegment(for action: KeyboardAction) -> Int? {
+        switch action {
+        case .strip1_4:  return 1
+        case .strip1_8:  return 2
+        case .strip1_16: return 3
+        case .strip1_32: return 4
+        default:        return nil
         }
     }
 
     private func engageStrip(_ seg: Int, store: DrumSoupStore) {
-        activeHeldStripSegments.insert(seg)
+        if store.activePLockStepIndex == nil {
+            activeHeldStripSegments.insert(seg)
+        }
         store.setTouchStripSegment(seg)
     }
 
     private func releaseStrip(_ seg: Int, store: DrumSoupStore) {
-        activeHeldStripSegments.remove(seg)
-        if store.activePLockStepIndex == nil {
-            let nextSeg = activeHeldStripSegments.max() ?? 0
-            store.setParameter(DSParamTouchStripSeg, value: Float(nextSeg), allowPLock: false)
-        }
+        guard activeHeldStripSegments.remove(seg) != nil else { return }
+        let nextSeg = activeHeldStripSegments.max() ?? 0
+        store.setParameter(DSParamTouchStripSeg, value: Float(nextSeg), allowPLock: false)
     }
 
     private func handleArrowKey(_ dir: String, shift: Bool, store: DrumSoupStore) -> Bool {

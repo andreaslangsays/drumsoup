@@ -1,31 +1,28 @@
 #!/bin/bash
-set -e
+set -eu
 
-APP_PATH="/Applications/DrumSoup.app"
-AU_PATH="${APP_PATH}/Contents/PlugIns/DrumSoupAU.appex"
-LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+target_volume="${3:-/}"
+app="${target_volume%/}/Applications/DrumSoup.app"
+extension="${app}/Contents/PlugIns/DrumSoupAU.appex"
+lsregister="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 
-# Register app & embedded AUv3 Instrument Extension for the active console user
-CONSOLE_USER=$(stat -f "%Su" /dev/console || true)
-
-if [ -d "${APP_PATH}" ]; then
-    "${LSREGISTER}" -f -R -trusted "${APP_PATH}" >/dev/null 2>&1 || true
-
-    if [ -n "${CONSOLE_USER}" ] && [ "${CONSOLE_USER}" != "root" ]; then
-        sudo -u "${CONSOLE_USER}" "${LSREGISTER}" -f -R -trusted "${APP_PATH}" >/dev/null 2>&1 || true
-        if [ -d "${AU_PATH}" ]; then
-            sudo -u "${CONSOLE_USER}" /usr/bin/pluginkit -a "${AU_PATH}" >/dev/null 2>&1 || true
-            sudo -u "${CONSOLE_USER}" /usr/bin/pluginkit -e use -i com.drumsoup.app.DrumSoupAU >/dev/null 2>&1 || true
-        fi
-    else
-        if [ -d "${AU_PATH}" ]; then
-            /usr/bin/pluginkit -a "${AU_PATH}" >/dev/null 2>&1 || true
-            /usr/bin/pluginkit -e use -i com.drumsoup.app.DrumSoupAU >/dev/null 2>&1 || true
-        fi
-    fi
+if [[ ! -d "$extension" ]]; then
+    echo "DrumSoup Installer: embedded Audio Unit is missing at $extension." >&2
+    exit 1
 fi
 
-# Refresh macOS Audio Component Registrar so DAWs immediately detect DrumSoup Impact AUv3
-/usr/bin/killall -9 AudioComponentRegistrar >/dev/null 2>&1 || true
+console_uid="$(/usr/bin/stat -f '%u' /dev/console)"
+if [[ "$target_volume" != / || "$console_uid" == 0 ]] ||
+    ! /bin/launchctl print "gui/${console_uid}" > /dev/null 2>&1; then
+    echo "DrumSoup Installer: open DrumSoup once from Applications to register the Audio Unit."
+    exit 0
+fi
 
-exit 0
+as_console_user() {
+    /bin/launchctl asuser "$console_uid" /usr/bin/sudo -n -u "#${console_uid}" "$@"
+}
+
+if ! as_console_user "$lsregister" -f "$app" ||
+    ! as_console_user /usr/bin/pluginkit -a "$extension"; then
+    echo "DrumSoup Installer: Audio Unit registration failed. Open DrumSoup once from Applications and reopen the DAW." >&2
+fi

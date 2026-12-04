@@ -2,8 +2,21 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import "DrumSoupParameters.h"
 
+#ifdef __cplusplus
+namespace drumsoup { class DrumSoupEngine; }
+#endif
+
 NS_ASSUME_NONNULL_BEGIN
 
+// A DAW can load the AU and VST3 into one process. Keep their Objective-C
+// runtime names distinct while Swift and Objective-C sources share this API.
+#if defined(DRUMSOUP_VST3_OBJC_RUNTIME)
+#define DRUMSOUP_BRIDGE_RUNTIME_NAME(name) __attribute__((objc_runtime_name("DrumSoupVST3" #name)))
+#else
+#define DRUMSOUP_BRIDGE_RUNTIME_NAME(name)
+#endif
+
+DRUMSOUP_BRIDGE_RUNTIME_NAME(StepSnapshot)
 @interface DrumSoupStepSnapshot : NSObject
 @property (nonatomic) BOOL active;
 @property (nonatomic) BOOL accent;
@@ -14,6 +27,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSDictionary<NSNumber *, NSNumber *> *plocks;
 @end
 
+DRUMSOUP_BRIDGE_RUNTIME_NAME(TrackSnapshot)
 @interface DrumSoupTrackSnapshot : NSObject
 @property (nonatomic) NSInteger length;
 @property (nonatomic) float swing;
@@ -23,6 +37,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSArray<DrumSoupStepSnapshot *> *steps;
 @end
 
+DRUMSOUP_BRIDGE_RUNTIME_NAME(PatternSnapshot)
 @interface DrumSoupPatternSnapshot : NSObject
 @property (nonatomic) NSInteger length;
 @property (nonatomic) DrumSoupTimeDivision timeDivision;
@@ -33,6 +48,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSArray<DrumSoupTrackSnapshot *> *tracks;
 @end
 
+DRUMSOUP_BRIDGE_RUNTIME_NAME(DeviceSettingsSnapshot)
 @interface DrumSoupDeviceSettingsSnapshot : NSObject
 @property (nonatomic) DrumSoupSyncMode syncMode;
 @property (nonatomic) BOOL globalBPM;
@@ -53,9 +69,17 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) NSArray<NSNumber *> *drumMapColor;
 @end
 
+DRUMSOUP_BRIDGE_RUNTIME_NAME(UndoSnapshot)
+@interface DrumSoupUndoSnapshot : NSObject
+- (instancetype)init NS_UNAVAILABLE;
+- (BOOL)matchesSnapshot:(DrumSoupUndoSnapshot *)other NS_SWIFT_NAME(matches(_:));
+@end
+
+DRUMSOUP_BRIDGE_RUNTIME_NAME(EngineBridge)
 @interface DrumSoupEngineBridge : NSObject
 
 - (instancetype)init;
+- (BOOL)prepareMaximumFrames:(AUAudioFrameCount)frames;
 - (void)resetWithSampleRate:(double)sampleRate;
 - (double)sampleRate;
 
@@ -92,12 +116,14 @@ NS_ASSUME_NONNULL_BEGIN
 
 // Parameters
 - (void)setParameter:(DrumSoupParamID)paramID value:(float)value;
+- (void)scheduleHostParameter:(DrumSoupParamID)paramID value:(float)value;
 - (float)getParameter:(DrumSoupParamID)paramID;
 + (float)defaultValueForParameter:(DrumSoupParamID)paramID;
 
 // Transport & Live Play
 - (void)setPlaying:(BOOL)playing;
 - (BOOL)isPlaying;
+- (double)hostTempo;
 - (void)stop;
 - (void)allNotesOff;
 - (void)setRecording:(BOOL)recording;
@@ -111,6 +137,10 @@ NS_ASSUME_NONNULL_BEGIN
      recordIfArmed:(BOOL)recordIfArmed;
 - (void)sendMIDINoteOnChannel:(uint8_t)channel note:(uint8_t)note velocity:(uint8_t)velocity;
 
+- (void)sendMIDIEventList:(const MIDIEventList *)eventList NS_SWIFT_NAME(send(eventList:));
+- (uint64_t)projectRevision;
+- (uint64_t)droppedEventCount;
+
 // Telemetry (lock-free atomic reads)
 - (NSInteger)activeBank;
 - (NSInteger)activePattern;
@@ -123,7 +153,6 @@ NS_ASSUME_NONNULL_BEGIN
 - (NSInteger)currentTrackStep:(NSInteger)track;
 - (uint32_t)padFlashCounter:(NSInteger)instrument;
 - (float)peakMeterMix;
-- (void)decayMeters;
 
 // Pattern & Step Editing
 - (DrumSoupPatternSnapshot *)snapshotCurrentPattern;
@@ -173,9 +202,16 @@ NS_ASSUME_NONNULL_BEGIN
 
 // Full State Serialization (for AUv3 fullState & Preset JSON export/import)
 - (NSDictionary<NSString *, id> *)exportFullStateDictionary;
-- (void)importFullStateDictionary:(NSDictionary<NSString *, id> *)dict;
+- (BOOL)importFullStateDictionary:(NSDictionary<NSString *, id> *)dict;
+- (DrumSoupUndoSnapshot *)captureUndoState;
+- (void)restoreUndoState:(DrumSoupUndoSnapshot *)snapshot;
+#ifdef __cplusplus
+- (drumsoup::DrumSoupEngine *)engineForRender;
+#endif
 - (void)loadFactoryPreset;
 
 @end
+
+#undef DRUMSOUP_BRIDGE_RUNTIME_NAME
 
 NS_ASSUME_NONNULL_END
