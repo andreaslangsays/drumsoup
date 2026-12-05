@@ -201,7 +201,7 @@
   "status.copyPatternPrompt": "Copy Pattern %@%d: select target (1–16)",
   "status.invalidPreset": "Invalid DrumSoup preset file",
 
-  "settings.title": "DrumSoup Impact v0.3.1 — Settings, Language & Keys",
+  "settings.title": "DrumSoup Impact v0.3.2 — Settings, Language & Keys",
   "settings.done": "Done",
   "settings.tabKeys": "Language & Keys",
   "settings.tabDevice": "Device & Sequencer",

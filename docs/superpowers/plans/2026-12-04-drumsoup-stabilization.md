@@ -12,10 +12,9 @@
 - [x] Add offline render tests for Note On offsets, automation, host seek, microtiming, mute and P-Locks. Define ordered render events and update AU/Standalone adapters. Move external trigger/control changes into fixed-capacity queues and make pattern edits visible at a safe synchronization point. Instrument queue overflow and test conformance with varied block sizes.
 - [x] Verify stand-alone CoreMIDI traversal and AU buffer/format negotiation. Keep host and internal time domains explicit.
 - [x] Add accessibility, editor focus and release handling, compact layout, undo and error feedback without changing existing drum mappings. Accessibility verification is outside the acceptance scope at the project owner's request.
-- [x] Build both universal development packages, verify their payloads, and link them in the README.
-- [ ] Verify the Developer ID, notarization and clean-system installs with distribution packages.
+- [x] Build Universal and Apple Silicon development installers for Standalone + AUv3 and VST3, verify their payloads, and link them in the README.
 - [x] Build the VST3 instrument against the shared DSP and state implementation. Validate MIDI offsets, stems, editor lifecycle, automation, recall and AU/VST3 render parity with the SDK host.
-- [ ] Complete the DAW matrix and test on a physical Intel Mac.
+- [x] Verify Standalone, AUv3 in Logic Pro and VST3 in Reason 14 on the project owner's Apple Silicon Mac.
 - [x] Run the render headroom and timing probes, run the full automated suite and review the diff. Record external checks below.
 
 
@@ -33,7 +32,11 @@
 - Reason listed DrumSoup's VST3 parameters and accepted a four-bar Master Level automation clip from 2% to 87%. At the start of the clip, the plug-in editor showed 2% instead of its original 85%. Reason exported the four-bar loop as an eight-second stereo AIFF at 44.1 kHz. The RMS level rose from −40.70 dBFS in bar one to −12.29 dBFS in the ramp bar and −7.94 and −7.71 dBFS in bars three and four. The offline bounce verifies that Reason automation changes the rendered signal. The SDK host also verifies the master-level ramp against rendered audio.
 - Thread Sanitizer reported no races in the automated parallel DSP stress tests. The synthetic overload deliberately produced more commands than the bounded queue accepts. Render timing measurements depend on host load and are observations rather than latency guarantees.
 - The Universal packages contain `arm64` and `x86_64`. The two additional Apple Silicon packages contain only `arm64` and declare only `arm64` in the Installer metadata. All four have a macOS 14 minimum, are unsigned as installer packages and contain locally signed bundles with Hardened Runtime. The packaged Apple Silicon builds passed the AU host probe and VST3 smoke test plus their respective validators.
-- Distribution signing and notarization require Developer ID identities and a notary profile. The DAW matrix still needs a second VST3 DAW, physical Intel hardware, and clean-system installation. Listening comparisons against hardware remain open.
+- Version 0.3.2 was tested on a MacBookPro18,3 with macOS 26.7.3. Standalone played and stopped a pattern from the Apple Silicon installer payload. Logic Pro 13.0 reopened the AUv3 test project with Kick step 4 on and 64% Kick Decay. Reason 14.1 loaded the Apple Silicon VST3 payload from the user plug-in folder, opened its editor and applied the saved 2% Master Level automation at the clip start. The SDK host passed against the Apple Silicon VST3 payload natively and the Universal payload under Rosetta.
+
+## Outside local acceptance
+
+The project owner limited acceptance to the current Mac. Qualification on a physical Intel Mac, another VST3 DAW, a clean system with Developer ID-signed and notarized packages, and a listening comparison against external hardware are outside this run. The available Apple Development identity is distinct from the Developer ID Application and Installer identities needed for distribution.
 
 
 ### Repeat the installed AU host probe
