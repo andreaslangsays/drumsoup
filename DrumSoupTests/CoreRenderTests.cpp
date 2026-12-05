@@ -68,6 +68,58 @@ void verifyBandlimitedSquare() {
     check(aliasRatio < 0.004, "square wave alias energy must stay below -24 dBc near 2.4 kHz at 48 kHz");
 }
 
+void verifyClapVoiceReleases() {
+    VoiceParams params{};
+    Snare2Voice voice;
+    voice.trigger(1.0f, false, true, params, sampleRate);
+    for (int i = 0; i < sampleRate / 2; ++i) voice.process(sampleRate);
+    check(!voice.active, "clap must release once the last noise burst has decayed");
+}
+
+void verifyOpenHatRespondsToSharedTone() {
+    VoiceParams dark{}, bright{};
+    dark.values[DSParamOpenHatTone] = bright.values[DSParamOpenHatTone] = 0.60f;
+    dark.values[DSParamOpenHatLevel] = bright.values[DSParamOpenHatLevel] = 1.0f;
+    bright.values[DSParamClosedHatTone] = 1.0f;
+    HiHatVoice darkHat, brightHat;
+    darkHat.trigger(true, 1.0f, false, false, dark, sampleRate);
+    brightHat.trigger(true, 1.0f, false, false, bright, sampleRate);
+    float differences = 0;
+    for (int i = 0; i < 2048; ++i) {
+        differences += std::abs(darkHat.process(sampleRate) - brightHat.process(sampleRate));
+    }
+    check(differences > 10, "Hats Tone must change the open hat with its trim at the default");
+}
+
+void verifyOpenHatSharedToneAutomation() {
+    constexpr int offset = 197;
+    const std::array event{RenderEvent{offset, RenderEventType::parameter, DSParamClosedHatTone, 1}};
+    auto play = [&](bool locked, bool automate) {
+        auto engine = makeEngine();
+        {
+            std::lock_guard lock(engine->stateMutex());
+            auto& pattern = engine->currentPatternMut();
+            pattern.clear();
+            auto& step = pattern.tracks[DSInstrumentOpenHat].steps[0];
+            step.active = true;
+            if (locked) step.setPLock(DSParamClosedHatTone, 0.25f);
+        }
+        engine->setPlaying(true);
+        std::array<float, 512> audio{};
+        render(*engine, audio, {}, automate ? std::span<const RenderEvent>(event) : std::span<const RenderEvent>{});
+        return audio;
+    };
+
+    const auto normal = play(false, false);
+    const auto automated = play(false, true);
+    check(std::equal(normal.begin(), normal.begin() + offset, automated.begin()),
+          "shared Hats Tone automation must preserve the prefix");
+    check(std::abs(normal[offset] - automated[offset]) > 0.0001f,
+          "shared Hats Tone automation must update a ringing open hat at the event sample");
+    check(play(true, false) == play(true, true),
+          "a step lock must override live automation of the open hat's shared tone");
+}
+
 void verifyOffsetsAndRamp() {
     auto engine = makeEngine();
     std::array<float, 1024> audio{};
@@ -307,6 +359,9 @@ void verifyConcurrentControlAndRender() {
 
 int main() {
     verifyBandlimitedSquare();
+    verifyClapVoiceReleases();
+    verifyOpenHatRespondsToSharedTone();
+    verifyOpenHatSharedToneAutomation();
     verifyOffsetsAndRamp();
     verifyHostTime();
     verifyMicrotiming();

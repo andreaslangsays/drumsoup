@@ -1,7 +1,7 @@
 import SwiftUI
 
 public struct StepSequencerBar: View {
-    @ObservedObject public var store: DrumSoupStore
+    public var store: DrumSoupStore
     @ObservedObject public var keyboard: DrumSoupKeyboardController
     @ObservedObject private var l10n = LocalizationManager.shared
 
@@ -332,7 +332,7 @@ public struct StepSequencerBar: View {
 }
 
 private struct StepPlayheadOverlay: View {
-    @ObservedObject var telemetry: DrumSoupTelemetry
+    var telemetry: DrumSoupTelemetry
     let absStep: Int
     let trackIdx: Int
     let polyrhythm: Bool

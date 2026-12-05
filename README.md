@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Analog-modeled Drum Synthesizer, Groovebox Sequencer &amp; AUv3 Instrument for macOS</strong><br>
-  <em>Version <code>0.3.2</code> · macOS 14+ (Apple Silicon &amp; Intel) · Standalone App + AUv3 (<code>aumu</code>) + VST3 · EN / DE · GNU GPLv3</em>
+  <em>Version <code>0.3.3</code> · macOS 14+ (Apple Silicon &amp; Intel) · Standalone App + AUv3 (<code>aumu</code>) + VST3 · EN / DE · GNU GPLv3</em>
 </p>
 
 <p align="center">
@@ -39,9 +39,9 @@ All voices are synthesized 100% in real time (zero samples), so live tweaking, D
 | 4 | **Tom Hi** | `F` / `F` | `Pitch`, `Decay`, `Sweep`, `Level` | **Decay+** | Completely independent from Tom Low |
 | 5 | **Tom Low** | `G` / `G` | `Pitch`, `Decay`, `Sweep`, `Level` | **Decay+** | Completely independent from Tom Hi |
 | 6 | **Cymbal** | `H` / `H` | `Cym Decay`, `Tone`, `Pitch`, `Level` | **Cym Tone** | 6-oscillator metallic cluster + dark-to-bright tilt/lowpass tone |
-| 7 | **Cowbell** | `J` / `J` | `Pitch`, `Decay`, `Tone`, `Level` | **Ring** | Dual-square bandpass resonator + virtual Ring/Grit Color |
+| 7 | **Cowbell** | `J` / `J` | `Pitch`, `Decay`, `Tone`, `Level` | **Ring** | Bandpass resonator with a prominent overtone and optional DrumSoup Ring/Grit |
 | 8 | **Closed Hat** | `K` / `K` | `Hats Tone`, `Decay`, `Metal`, `Level` | **CH Decay** | Authentically chokes Open Hat (**Choke**) |
-| 9 | **Open Hat** | `L` / `L` | `OH Decay`, `Tone`, `Metal`, `Level` | **Harmonics** | Independent sound shaping on shared Choke voice |
+| 9 | **Open Hat** | `L` / `L` | `OH Decay`, `Tone Trim`, `Metal`, `Level` | **Harmonics** | Shares Hats Tone with Closed Hat; Tone Trim offsets the open hat only |
 | 10 | **FM Drum** | `;` / `Ö` | `Mod Pitch`, `FM Amt`, `Decay`, `Carrier`, `Grit`, `Level` | **Pitch Env** | 2-op FM spanning 4.5 Hz violin vibrato to 3.4 kHz metallic percussion + pitch drop |
 
 **Output Circuit & Multi-Out (10 Stereo Buses — toggleable between Extended Mode & Classic Hardware Homage):**
@@ -126,8 +126,8 @@ All packages require macOS 14 or later. Universal packages contain both `arm64` 
 
 | Format | Universal | Apple Silicon only |
 | --- | --- | --- |
-| Standalone + AUv3 | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.2/DrumSoup-Impact-0.3.2-macOS-local.pkg) | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.2/DrumSoup-Impact-0.3.2-macOS-arm64-local.pkg) |
-| VST3 | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.2/DrumSoup-Impact-VST3-0.3.2-macOS-local.pkg) | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.2/DrumSoup-Impact-VST3-0.3.2-macOS-arm64-local.pkg) |
+| Standalone + AUv3 | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.3/DrumSoup-Impact-0.3.3-macOS-local.pkg) | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.3/DrumSoup-Impact-0.3.3-macOS-arm64-local.pkg) |
+| VST3 | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.3/DrumSoup-Impact-VST3-0.3.3-macOS-local.pkg) | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.3/DrumSoup-Impact-VST3-0.3.3-macOS-arm64-local.pkg) |
 
 Open the installed app once before launching your AU host. For VST3, rescan your host’s plug-ins after installation.
 
@@ -223,9 +223,9 @@ Alle Klänge werden komplett synthetisch in Echtzeit berechnet (keine Samples), 
 | 4 | **Tom Hi** | `F` / `F` | `Pitch`, `Decay`, `Sweep`, `Level` | **Decay+** | Komplett getrennt von Tom Low |
 | 5 | **Tom Low** | `G` / `G` | `Pitch`, `Decay`, `Sweep`, `Level` | **Decay+** | Komplett getrennt von Tom Hi |
 | 6 | **Cymbal** | `H` / `H` | `Cym Decay`, `Tone`, `Pitch`, `Level` | **Cym Tone** | 6-Oszillator-Metall-Cluster + dunkel→hell Tilt-/Lowpass-Tone |
-| 7 | **Cowbell** | `J` / `J` | `Pitch`, `Decay`, `Tone`, `Level` | **Ring** | Dual-Square-Bandpass + virtueller Ring/Grit-Color |
+| 7 | **Cowbell** | `J` / `J` | `Pitch`, `Decay`, `Tone`, `Level` | **Ring** | Bandpass mit betontem Oberton und optionalem DrumSoup-Ring/Grit |
 | 8 | **Closed Hat** | `K` / `K` | `Hats Tone`, `Decay`, `Metal`, `Level` | **CH Decay** | Schneidet Open Hat authentisch ab (**Choke**) |
-| 9 | **Open Hat** | `L` / `L` | `OH Decay`, `Tone`, `Metal`, `Level` | **Harmonics** | Eigene Klangformung bei geteilter Choke-Stimme |
+| 9 | **Open Hat** | `L` / `L` | `OH Decay`, `Tone Trim`, `Metal`, `Level` | **Harmonics** | Hats Tone wirkt auf beide Hi-Hats. Tone Trim korrigiert nur die Open Hat. |
 | 10 | **FM Drum** | `Ö` / `;` | `Mod Pitch`, `FM Amt`, `Decay`, `Carrier`, `Grit`, `Level` | **Pitch Env** | 2-Op-FM von 4,5 Hz Geigen-Vibrato bis 3,4 kHz Metall-Percussion + Pitch-Drop |
 
 **Output Circuit & Multi-Out (10 Stereo-Busse — umschaltbar zwischen Erweitertem Modus & Classic Hardware-Hommage):**
@@ -300,8 +300,8 @@ Alle Pakete setzen macOS 14 oder neuer voraus. Die Universal-Pakete enthalten `a
 
 | Format | Universal | Nur Apple Silicon |
 | --- | --- | --- |
-| Standalone + AUv3 | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.2/DrumSoup-Impact-0.3.2-macOS-local.pkg) | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.2/DrumSoup-Impact-0.3.2-macOS-arm64-local.pkg) |
-| VST3 | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.2/DrumSoup-Impact-VST3-0.3.2-macOS-local.pkg) | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.2/DrumSoup-Impact-VST3-0.3.2-macOS-arm64-local.pkg) |
+| Standalone + AUv3 | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.3/DrumSoup-Impact-0.3.3-macOS-local.pkg) | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.3/DrumSoup-Impact-0.3.3-macOS-arm64-local.pkg) |
+| VST3 | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.3/DrumSoup-Impact-VST3-0.3.3-macOS-local.pkg) | [Download](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.3/DrumSoup-Impact-VST3-0.3.3-macOS-arm64-local.pkg) |
 
 Öffne die installierte App einmal, bevor du deine AU-DAW startest. Starte für VST3 nach der Installation den Plug-in-Scan in deiner DAW neu.
 

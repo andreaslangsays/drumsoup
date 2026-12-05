@@ -21,6 +21,7 @@ inline double clampd(double x, double lo, double hi) {
 
 // PolyBLEP corrects the discontinuities of the two edges of a square wave.
 inline float bandlimitedSquare(double phase, double step) {
+    if (step <= 0.0) return 0.0f;
     auto edge = [step](double position) {
         if (position < step) {
             double t = position / step;
@@ -35,6 +36,15 @@ inline float bandlimitedSquare(double phase, double step) {
     double opposite = phase + 0.5;
     if (opposite >= 1.0) opposite -= 1.0;
     return static_cast<float>((phase < 0.5 ? 1.0 : -1.0) + edge(phase) - edge(opposite));
+}
+
+// Silence partials at or above Nyquist when a host uses a low sample rate.
+inline double audiblePhaseStep(double step) {
+    return step < 0.5 ? step : 0.0;
+}
+
+inline float envelopeDecay(float seconds, double sampleRate) {
+    return std::exp(-static_cast<float>(1.0 / sampleRate) / seconds);
 }
 
 struct NoiseGen {
@@ -127,6 +137,11 @@ struct KickVoice {
     NoiseGen noise;
     SVFilter clickFilter;
 
+
+    float baseFreq = 0.0f;
+    float pitchMultiplier = 0.0f;
+    float pitchDecay = 0.0f, clickDecay = 0.0f, ampDecay = 0.0f;
+
     void reset() {
         active = false;
         phase = 0.0;
@@ -142,25 +157,28 @@ struct KickVoice {
         velocity = clampf(vel, 0.05f, 1.0f);
         accent = isAccent;
         colorDrive = isColor || (p.get(DSParamKickColor) >= 0.5f);
+        ampEnv = 1.0f;
+        pitchEnv = 1.0f;
+        clickEnv = 1.0f;
+        updateLiveParams(p, sr);
+    }
+
+    void updateLiveParams(const VoiceParams& p, double sr) {
         decayParam = clampf(p.get(DSParamKickDecay), 0.0f, 1.0f);
         pitchParam = clampf(p.get(DSParamKickPitch), 0.0f, 1.0f);
         punchParam = clampf(p.get(DSParamKickPunch), 0.0f, 1.0f);
         subParam   = clampf(p.get(DSParamKickSub), 0.0f, 1.0f);
         levelParam = clampf(p.get(DSParamKickLevel), 0.0f, 1.0f);
-        ampEnv = 1.0f;
-        pitchEnv = 1.0f;
-        clickEnv = 1.0f;
-        clickFilter.setParams(1500.0f + punchParam * 1800.0f, 1.2f, sr);
+        updateCoefficients(sr);
     }
 
-    void updateLiveParams(const VoiceParams& p, bool hasPLock) {
-        if (!hasPLock) {
-            decayParam = clampf(p.get(DSParamKickDecay), 0.0f, 1.0f);
-            pitchParam = clampf(p.get(DSParamKickPitch), 0.0f, 1.0f);
-            punchParam = clampf(p.get(DSParamKickPunch), 0.0f, 1.0f);
-            subParam   = clampf(p.get(DSParamKickSub), 0.0f, 1.0f);
-            levelParam = clampf(p.get(DSParamKickLevel), 0.0f, 1.0f);
-        }
+    void updateCoefficients(double sr) {
+        baseFreq = 27.0f * std::pow(3.5f, pitchParam);
+        pitchMultiplier = (0.85f + punchParam * 3.4f) * (accent ? 1.18f : 1.0f);
+        pitchDecay = envelopeDecay((0.007f + punchParam * 0.012f) * (accent ? 1.12f : 1.0f), sr);
+        clickDecay = envelopeDecay(0.0024f, sr);
+        ampDecay = envelopeDecay((0.035f + std::pow(decayParam, 1.95f) * 1.32f) * (accent ? 1.20f : 1.0f), sr);
+        clickFilter.setParams(1500.0f + punchParam * 1800.0f, 1.2f, sr);
     }
 
     float process(double sr) {
@@ -168,14 +186,8 @@ struct KickVoice {
         const float dt = static_cast<float>(1.0 / sr);
         timeSec += dt;
 
-        // Authentic DrumBrute Impact Kick Pitch: clean 32 Hz .. 115 Hz fundamental
-        float baseFreq = 32.0f * std::pow(3.6f, pitchParam);
-        // Controlled analog pitch sweep (Punch controls impact transient + sweep depth)
-        float pitchSweepMult = (0.85f + punchParam * 3.4f) * (accent ? 1.18f : 1.0f);
-        float pitchDecayTau = (0.011f + punchParam * 0.018f) * (accent ? 1.12f : 1.0f);
-        pitchEnv *= std::exp(-dt / pitchDecayTau);
-
-        float instFreq = baseFreq * (1.0f + pitchSweepMult * pitchEnv);
+        pitchEnv *= pitchDecay;
+        const float instFreq = baseFreq * (1.0f + pitchMultiplier * pitchEnv);
         phase += kTwoPi * instFreq / sr;
         if (phase >= kTwoPi) phase -= kTwoPi;
 
@@ -188,24 +200,22 @@ struct KickVoice {
                    + thirdHarm * (0.03f * punchParam);
 
         // Beater transient click scaled by Punch
-        clickEnv *= std::exp(-dt / 0.0024f);
+        clickEnv *= clickDecay;
         float click = clickFilter.process(noise.next()).bp * clickEnv * (0.08f + 0.58f * punchParam) * (accent ? 1.35f : 1.0f);
 
-        // Authentic wide Amp Decay: 35 ms (super tight) .. 1.35 s (deep booming 808 tail)
-        float decayTau = (0.035f + std::pow(decayParam, 1.95f) * 1.32f) * (accent ? 1.20f : 1.0f);
-        ampEnv *= std::exp(-dt / decayTau);
+        ampEnv *= ampDecay;
 
         float attack = static_cast<float>(std::min(1.0, timeSec / 0.0003));
-        float sig = (body + click) * ampEnv * attack;
+        float sig = (body + click) * attack;
 
         float velGain = (0.62f + 0.38f * velocity) * (accent ? 1.26f : 1.0f);
         sig *= velGain;
 
         if (colorDrive) {
             // Punchy, aggressive DrumBrute Impact Kick Drive (asymmetrical analog overdrive)
-            float driven = sig * 5.2f;
-            float asym = std::tanh(driven + 0.24f * driven * driven) - 0.14f * std::tanh(driven * 0.55f);
-            sig = asym * 0.94f;
+            // The two polarities hit different saturation rails without folding back.
+            const float gain = sig >= 0.0f ? 2.85f : 2.0f;
+            sig = std::tanh(sig * gain) * 0.82f;
         } else {
             sig = std::tanh(sig * (1.12f + 0.38f * subParam)) * 0.92f;
         }
@@ -214,7 +224,7 @@ struct KickVoice {
             active = false;
             return 0.0f;
         }
-        return sig * levelParam * 1.15f;
+        return sig * ampEnv * levelParam * 1.15f;
     }
 };
 
@@ -238,6 +248,11 @@ struct Snare1Voice {
     NoiseGen noise;
     SVFilter snapBP, snapHP;
 
+
+    float f1Base = 0.0f, f2Base = 0.0f;
+    float pitchDecay = 0.0f, bodyDecay = 0.0f, snapDecay = 0.0f;
+    float bodyMix = 0.0f, snapMix = 0.0f;
+
     void reset() {
         active = false;
         p1 = p2 = 0.0;
@@ -254,24 +269,32 @@ struct Snare1Voice {
         velocity = clampf(vel, 0.05f, 1.0f);
         accent = isAccent;
         colorBody = isColor || (p.get(DSParamSnare1Color) >= 0.5f);
+        bodyEnv = 1.0f;
+        snapEnv = 1.0f;
+        pitchEnv = 1.0f;
+        updateLiveParams(p, sr);
+    }
+
+    void updateLiveParams(const VoiceParams& p, double sr) {
         pitchParam = clampf(p.get(DSParamSnare1Pitch), 0.0f, 1.0f);
         decayParam = clampf(p.get(DSParamSnare1Decay), 0.0f, 1.0f);
         toneSnapParam = clampf(p.get(DSParamSnare1ToneSnap), 0.0f, 1.0f);
         levelParam = clampf(p.get(DSParamSnare1Level), 0.0f, 1.0f);
-        bodyEnv = 1.0f;
-        snapEnv = 1.0f;
-        pitchEnv = 1.0f;
-        snapBP.setParams((accent ? 2400.0f : 1900.0f) * (0.75f + 0.65f * pitchParam), 1.1f, sr);
-        snapHP.setParams(850.0f + pitchParam * 450.0f, 0.85f, sr);
+        updateCoefficients(sr);
     }
 
-    void updateLiveParams(const VoiceParams& p, bool hasPLock) {
-        if (!hasPLock) {
-            pitchParam = clampf(p.get(DSParamSnare1Pitch), 0.0f, 1.0f);
-            decayParam = clampf(p.get(DSParamSnare1Decay), 0.0f, 1.0f);
-            toneSnapParam = clampf(p.get(DSParamSnare1ToneSnap), 0.0f, 1.0f);
-            levelParam = clampf(p.get(DSParamSnare1Level), 0.0f, 1.0f);
-        }
+    void updateCoefficients(double sr) {
+        const float pitchScale = 0.62f * std::pow(2.75f, pitchParam);
+        f1Base = 165.0f * pitchScale;
+        f2Base = (colorBody ? 262.0f : 207.0f) * pitchScale;
+        pitchDecay = envelopeDecay(0.006f, sr);
+        bodyDecay = envelopeDecay((colorBody ? 0.034f : 0.026f) * (accent ? 1.22f : 1.0f), sr);
+        snapDecay = envelopeDecay((0.009f + std::pow(decayParam, 1.75f) * 0.22f) * (accent ? 1.25f : 1.0f), sr);
+        const float angle = toneSnapParam * static_cast<float>(kPi * 0.5);
+        bodyMix = std::cos(angle) * 1.15f;
+        snapMix = std::sin(angle) * 0.84f;
+        snapBP.setParams((accent ? 2400.0f : 1900.0f) * (0.75f + 0.65f * pitchParam), 1.1f, sr);
+        snapHP.setParams(850.0f + pitchParam * 450.0f, 0.85f, sr);
     }
 
     float process(double sr) {
@@ -279,39 +302,25 @@ struct Snare1Voice {
         const float dt = static_cast<float>(1.0 / sr);
         timeSec += dt;
 
-        // Authentic DrumBrute Impact Snare 1:
-        // - Dual resonant woody shell body (Color = Body adds deeper, fatter, longer shell)
-        // - Decay controls the SNAP (noise wire) decay length (18 ms .. 580 ms)
-        // - Tone/Snap smoothly crossfades from 100% pure Tone (0.0) to 100% pure Snap (1.0)
-        float pitchScale = 0.62f * std::pow(2.75f, pitchParam);
-        float f1Base = (colorBody ? 148.0f : 182.0f) * pitchScale;
-        float f2Base = (colorBody ? 268.0f : 332.0f) * pitchScale;
-        pitchEnv *= std::exp(-dt / 0.013f);
-        float f1 = f1Base * (1.0f + 0.78f * pitchEnv);
-        float f2 = f2Base * (1.0f + 0.48f * pitchEnv);
+        pitchEnv *= pitchDecay;
+        float f1 = f1Base * (1.0f + 0.20f * pitchEnv);
+        float f2 = f2Base * (1.0f + 0.27f * pitchEnv);
 
         p1 += kTwoPi * f1 / sr;
         p2 += kTwoPi * f2 / sr;
         if (p1 >= kTwoPi) p1 -= kTwoPi;
         if (p2 >= kTwoPi) p2 -= kTwoPi;
 
-        float bodyTau = (colorBody ? 0.175f : 0.068f) * (accent ? 1.22f : 1.0f);
-        bodyEnv *= std::exp(-dt / bodyTau);
-        float bodySig = (std::sin(static_cast<float>(p1)) * 0.76f +
-                         std::sin(static_cast<float>(p2)) * 0.36f) * bodyEnv;
+        bodyEnv *= bodyDecay;
+        float bodySig = (std::sin(static_cast<float>(p1)) * (colorBody ? 0.38f : 0.8f) +
+                         std::sin(static_cast<float>(p2)) * (colorBody ? 0.75f : 0.26f)) * bodyEnv;
         if (colorBody) {
-            bodySig = std::tanh(bodySig * 2.2f) * 1.12f;
+            bodySig = std::tanh(bodySig * 1.45f);
         }
 
-        float snapTau = (0.018f + std::pow(decayParam, 1.75f) * 0.56f) * (accent ? 1.25f : 1.0f);
-        snapEnv *= std::exp(-dt / snapTau);
+        snapEnv *= snapDecay;
         float n = noise.next();
         float snapSig = (snapBP.process(n).bp * 0.72f + snapHP.process(n).hp * 0.62f) * snapEnv;
-
-        // True full-range equal-power Tone (left) <-> Snap (right) crossfade!
-        float angle = toneSnapParam * static_cast<float>(kPi * 0.5);
-        float bodyMix = std::cos(angle) * 1.15f;
-        float snapMix = std::sin(angle) * 1.32f;
 
         float attack = static_cast<float>(std::min(1.0, timeSec / 0.00028));
         float velGain = (0.60f + 0.40f * velocity) * (accent ? 1.30f : 1.0f);
@@ -345,6 +354,12 @@ struct Snare2Voice {
     SVFilter toneFilter;
     SVFilter clapFormant;
 
+
+    float coreBase = 0.0f;
+    float coreDecay = 0.0f, noiseDecay = 0.0f, burstDecay = 0.0f;
+    unsigned nextBurst = 0;
+    float clapBurstEnv = 0.0f;
+
     void reset() {
         active = false;
         phase = 0.0;
@@ -361,33 +376,37 @@ struct Snare2Voice {
         velocity = clampf(vel, 0.05f, 1.0f);
         accent = isAccent;
         colorClap = isColor || (p.get(DSParamSnare2Color) >= 0.5f);
+        coreEnv = colorClap ? 0.0f : 1.0f;
+        noiseEnv = 1.0f;
+        nextBurst = 0;
+        clapBurstEnv = 0.0f;
+        updateLiveParams(p, sr);
+    }
+
+    void updateFilters(double sr) {
+        const float toneCurve = toneParam * (0.8f + 0.2f * toneParam);
+        const float cutoff = 280.0f * std::pow(37.5f, toneCurve);
+        toneFilter.setParams(cutoff, colorClap ? 1.95f : 1.9f, sr);
+        if (colorClap) {
+            const float clapFreq = 550.0f * std::pow(6.2f, toneParam) * (0.78f + 0.48f * pitchParam);
+            clapFormant.setParams(clapFreq, 2.35f, sr);
+        }
+    }
+
+    void updateLiveParams(const VoiceParams& p, double sr) {
         pitchParam = clampf(p.get(DSParamSnare2Pitch), 0.0f, 1.0f);
         decayParam = clampf(p.get(DSParamSnare2Decay), 0.0f, 1.0f);
         toneParam = clampf(p.get(DSParamSnare2Tone), 0.0f, 1.0f);
         levelParam = clampf(p.get(DSParamSnare2Level), 0.0f, 1.0f);
-        coreEnv = 1.0f;
-        noiseEnv = 1.0f;
+        updateCoefficients(sr);
+    }
+
+    void updateCoefficients(double sr) {
+        coreBase = 140.0f * std::pow(2.8f, pitchParam);
+        coreDecay = envelopeDecay(0.042f, sr);
+        noiseDecay = envelopeDecay((0.012f + std::pow(decayParam, 1.75f) * (colorClap ? 0.20f : 0.18f)) * (accent ? 1.24f : 1.0f), sr);
+        burstDecay = envelopeDecay(0.0052f, sr);
         updateFilters(sr);
-    }
-
-    void updateFilters(double sr) {
-        // Authentic DrumBrute Impact Snare 2 Tone: drastic low-to-high resonant filter cutoff sweep!
-        // 0.0 = dark/muffled (~280 Hz), 0.5 = punchy mid (~1.8 kHz), 1.0 = sharp/crispy (~10.5 kHz)
-        float cutoff = 280.0f * std::pow(37.5f, toneParam);
-        toneFilter.setParams(cutoff, colorClap ? 1.95f : 1.55f, sr);
-        // Clap formant sweeps cleanly from dark/warm (550 Hz) to snappy/bright (3.4 kHz)
-        float clapFreq = 550.0f * std::pow(6.2f, toneParam) * (0.78f + 0.48f * pitchParam);
-        clapFormant.setParams(clapFreq, 2.35f, sr);
-    }
-
-    void updateLiveParams(const VoiceParams& p, bool hasPLock, double sr) {
-        if (!hasPLock) {
-            pitchParam = clampf(p.get(DSParamSnare2Pitch), 0.0f, 1.0f);
-            decayParam = clampf(p.get(DSParamSnare2Decay), 0.0f, 1.0f);
-            toneParam = clampf(p.get(DSParamSnare2Tone), 0.0f, 1.0f);
-            levelParam = clampf(p.get(DSParamSnare2Level), 0.0f, 1.0f);
-            if (active) updateFilters(sr);
-        }
     }
 
     float process(double sr) {
@@ -397,42 +416,36 @@ struct Snare2Voice {
 
         float n = noise.next();
         float sig = 0.0f;
-        float tailTau = (0.032f + std::pow(decayParam, 1.75f) * 0.72f) * (accent ? 1.24f : 1.0f);
-
         if (colorClap) {
-            float burstEnv = 0.0f;
-            static constexpr double burstStarts[4] = {0.0, 0.0105, 0.0215, 0.0325};
-            for (int b = 0; b < 4; ++b) {
-                double rel = timeSec - burstStarts[b];
-                if (rel >= 0.0) {
-                    float tau = (b < 3) ? 0.0052f : tailTau;
-                    float amp = (b < 3) ? 0.94f : 0.88f;
-                    float env = std::exp(-static_cast<float>(rel) / tau) * amp;
-                    if (env > burstEnv) burstEnv = env;
-                }
+            static constexpr std::array burstStarts{0.0, 0.0105, 0.0215, 0.0325};
+            clapBurstEnv *= burstDecay;
+            if (nextBurst < burstStarts.size() && timeSec >= burstStarts[nextBurst]) {
+                ++nextBurst;
+                clapBurstEnv = nextBurst < burstStarts.size() ? 0.94f : 0.0f;
+                if (nextBurst == burstStarts.size()) noiseEnv = 0.61f;
             }
+            if (nextBurst == burstStarts.size()) noiseEnv *= noiseDecay;
+            const float burstEnv = nextBurst == burstStarts.size() ? noiseEnv : clapBurstEnv;
             // Tone strictly shapes clap brightness (dark LP/BP when low -> crispy presence when high)
             auto cOut = clapFormant.process(n);
             auto tOut = toneFilter.process(n);
             float clapN = cOut.bp * 1.55f + tOut.lp * (0.45f * (1.0f - toneParam)) + tOut.bp * (0.55f * toneParam);
             sig = clapN * burstEnv;
-            noiseEnv = burstEnv;
         } else {
-            float coreBase = 140.0f * std::pow(2.8f, pitchParam);
             float coreFreq = coreBase * (1.0f + 0.55f * coreEnv);
             phase += kTwoPi * coreFreq / sr;
             if (phase >= kTwoPi) phase -= kTwoPi;
-            coreEnv *= std::exp(-dt / 0.042f);
-            noiseEnv *= std::exp(-dt / tailTau);
+            coreEnv *= coreDecay;
+            noiseEnv *= noiseDecay;
 
-            // True LP -> BP -> crisp upper-BP filter morph so Tone 0% is genuinely dark & Tone 100% is razor bright!
             float core = std::sin(static_cast<float>(phase)) * coreEnv * (0.42f * (1.0f - 0.55f * toneParam));
             auto fOut = toneFilter.process(n);
             float lpWeight = (1.0f - toneParam) * (1.0f - toneParam);
             float bpWeight = 0.85f + 0.55f * toneParam;
-            float hpWeight = toneParam * toneParam * 0.55f;
+            float hpWeight = toneParam * toneParam * toneParam * 0.45f;
             float filtNoise = (fOut.lp * lpWeight * 0.85f + fOut.bp * bpWeight + fOut.hp * hpWeight) * noiseEnv;
-            sig = core + filtNoise;
+            // Focus the dry snare around the stick attack and let the filtered noise trail it.
+            sig = core * 0.45f + filtNoise * (0.74f + 0.8f * coreEnv);
         }
 
         float velGain = (0.60f + 0.40f * velocity) * (accent ? 1.28f : 1.0f);
@@ -464,49 +477,49 @@ struct TomVoice {
     float sweepParam = 0.45f;
     float levelParam = 0.78f;
 
+
+    float baseFreq = 0.0f;
+    float pitchDecay = 0.0f, ampDecay = 0.0f;
+
     void reset() {
         active = false;
         phase = 0.0;
         ampEnv = pitchEnv = 0.0f;
     }
 
-    void trigger(float vel, bool isAccent, bool isColor, const VoiceParams& p) {
+    void trigger(float vel, bool isAccent, bool isColor, const VoiceParams& p, double sr) {
         active = true;
         phase = 0.0;
         timeSec = 0.0;
         velocity = clampf(vel, 0.05f, 1.0f);
         accent = isAccent;
+        const auto colorParameter = isHigh ? DSParamTomHiColor : DSParamTomLowColor;
+        colorDecay = isColor || (p.get(colorParameter) >= 0.5f);
+        ampEnv = 1.0f;
+        pitchEnv = 1.0f;
+        updateLiveParams(p, sr);
+    }
+
+    void updateLiveParams(const VoiceParams& p, double sr) {
         if (isHigh) {
-            colorDecay = isColor || (p.get(DSParamTomHiColor) >= 0.5f);
             pitchParam = clampf(p.get(DSParamTomHiPitch), 0.0f, 1.0f);
             decayParam = clampf(p.get(DSParamTomHiDecay), 0.0f, 1.0f);
             sweepParam = clampf(p.get(DSParamTomHiSweep), 0.0f, 1.0f);
             levelParam = clampf(p.get(DSParamTomHiLevel), 0.0f, 1.0f);
         } else {
-            colorDecay = isColor || (p.get(DSParamTomLowColor) >= 0.5f);
             pitchParam = clampf(p.get(DSParamTomLowPitch), 0.0f, 1.0f);
             decayParam = clampf(p.get(DSParamTomLowDecay), 0.0f, 1.0f);
             sweepParam = clampf(p.get(DSParamTomLowSweep), 0.0f, 1.0f);
             levelParam = clampf(p.get(DSParamTomLowLevel), 0.0f, 1.0f);
         }
-        ampEnv = 1.0f;
-        pitchEnv = 1.0f;
+        updateCoefficients(sr);
     }
 
-    void updateLiveParams(const VoiceParams& p, bool hasPLock) {
-        if (!hasPLock) {
-            if (isHigh) {
-                pitchParam = clampf(p.get(DSParamTomHiPitch), 0.0f, 1.0f);
-                decayParam = clampf(p.get(DSParamTomHiDecay), 0.0f, 1.0f);
-                sweepParam = clampf(p.get(DSParamTomHiSweep), 0.0f, 1.0f);
-                levelParam = clampf(p.get(DSParamTomHiLevel), 0.0f, 1.0f);
-            } else {
-                pitchParam = clampf(p.get(DSParamTomLowPitch), 0.0f, 1.0f);
-                decayParam = clampf(p.get(DSParamTomLowDecay), 0.0f, 1.0f);
-                sweepParam = clampf(p.get(DSParamTomLowSweep), 0.0f, 1.0f);
-                levelParam = clampf(p.get(DSParamTomLowLevel), 0.0f, 1.0f);
-            }
-        }
+    void updateCoefficients(double sr) {
+        baseFreq = isHigh ? 65.0f * std::pow(3.2f, pitchParam) : 41.0f * std::pow(3.0f, pitchParam);
+        pitchDecay = envelopeDecay(0.006f + sweepParam * 0.016f, sr);
+        const float baseTau = 0.014f + std::pow(decayParam, 1.7f) * 0.074f;
+        ampDecay = envelopeDecay(baseTau * (colorDecay ? 1.9f : 1.0f) * (accent ? 1.18f : 1.0f), sr);
     }
 
     float process(double sr) {
@@ -514,23 +527,16 @@ struct TomVoice {
         const float dt = static_cast<float>(1.0 / sr);
         timeSec += dt;
 
-        // Authentic analog Tom ranges: Tom Low 52..195 Hz, Tom Hi 105..420 Hz
-        float baseFreq = isHigh
-            ? (105.0f * std::pow(4.0f, pitchParam))
-            : (52.0f * std::pow(3.75f, pitchParam));
-
-        pitchEnv *= std::exp(-dt / (0.018f + sweepParam * 0.032f));
-        float sweepAmt = (0.14f + sweepParam * 1.15f) * (accent ? 1.22f : 1.0f);
+        pitchEnv *= pitchDecay;
+        float sweepAmt = (0.04f + sweepParam * 0.63f) * (accent ? 1.22f : 1.0f);
         float freq = baseFreq * (1.0f + sweepAmt * pitchEnv);
         phase += kTwoPi * freq / sr;
         if (phase >= kTwoPi) phase -= kTwoPi;
 
-        float baseTau = 0.055f + std::pow(decayParam, 1.7f) * 0.48f;
-        float decayTau = (colorDecay ? (baseTau * 2.75f) : baseTau) * (accent ? 1.18f : 1.0f);
-        ampEnv *= std::exp(-dt / decayTau);
+        ampEnv *= ampDecay;
 
         float attack = static_cast<float>(std::min(1.0, timeSec / 0.0005));
-        float osc = std::sin(static_cast<float>(phase)) + 0.14f * std::sin(static_cast<float>(phase * 2.0));
+        float osc = std::sin(static_cast<float>(phase)) + 0.11f * std::sin(static_cast<float>(phase * 3.0));
         float velGain = (0.62f + 0.38f * velocity) * (accent ? 1.25f : 1.0f);
         float sig = std::tanh(osc * ampEnv * attack * velGain * 1.25f);
 
@@ -560,6 +566,10 @@ struct CymbalVoice {
     NoiseGen noise;
     SVFilter hpFilter, bpFilter;
 
+
+    std::array<double, 6> steps{};
+    float ampDecay = 0.0f;
+
     void reset() {
         active = false;
         phases.fill(0.0);
@@ -570,11 +580,9 @@ struct CymbalVoice {
     }
 
     void updateFilters(double sr) {
-        // Fixed low-cut keeps cymbal clean; Tone is a TRUE dark-to-bright analog lowpass/tilt sweep!
-        // Tone 0.0 = warm/dark (~1.6 kHz LP) -> Tone 1.0 = shimmering bright crash (~16 kHz)
-        hpFilter.setParams(colorTone ? 1450.0f : 900.0f, 0.85f, sr);
-        float toneLP = 1600.0f * std::pow(10.0f, toneParam);
-        bpFilter.setParams(toneLP, colorTone ? 1.95f : 1.10f, sr);
+        hpFilter.setParams(colorTone ? 3050.0f : 3250.0f, 0.85f, sr);
+        float toneLP = 2400.0f * std::pow(6.6f, toneParam);
+        bpFilter.setParams(toneLP, 1.10f, sr);
     }
 
     void trigger(float vel, bool isAccent, bool isColor, const VoiceParams& p, double sr) {
@@ -583,22 +591,27 @@ struct CymbalVoice {
         velocity = clampf(vel, 0.05f, 1.0f);
         accent = isAccent;
         colorTone = isColor || (p.get(DSParamCymColor) >= 0.5f);
+        ampEnv = 1.0f;
+        updateLiveParams(p, sr);
+    }
+
+    void updateLiveParams(const VoiceParams& p, double sr) {
         pitchParam = clampf(p.get(DSParamCymPitch), 0.0f, 1.0f);
         decayParam = clampf(p.get(DSParamCymDecay), 0.0f, 1.0f);
         toneParam  = clampf(p.get(DSParamCymTone), 0.0f, 1.0f);
         levelParam = clampf(p.get(DSParamCymLevel), 0.0f, 1.0f);
-        ampEnv = 1.0f;
-        updateFilters(sr);
+        updateCoefficients(sr);
     }
 
-    void updateLiveParams(const VoiceParams& p, bool hasPLock, double sr) {
-        if (!hasPLock) {
-            pitchParam = clampf(p.get(DSParamCymPitch), 0.0f, 1.0f);
-            decayParam = clampf(p.get(DSParamCymDecay), 0.0f, 1.0f);
-            toneParam  = clampf(p.get(DSParamCymTone), 0.0f, 1.0f);
-            levelParam = clampf(p.get(DSParamCymLevel), 0.0f, 1.0f);
-            if (active) updateFilters(sr);
-        }
+    void updateCoefficients(double sr) {
+        // Prominent partials estimated from Arturia's dry cymbal examples.
+        static constexpr std::array normalFreqs{5007.0, 5391.0, 3847.0, 3577.0, 6428.0, 6674.0};
+        static constexpr std::array colorFreqs{4291.0, 5722.0, 4661.0, 6437.0, 3577.0, 6009.0};
+        const auto& freqs = colorTone ? colorFreqs : normalFreqs;
+        const double pitchScale = std::pow(2.5, static_cast<double>(pitchParam) - 0.5) / sr;
+        for (size_t i = 0; i < steps.size(); ++i) steps[i] = audiblePhaseStep(freqs[i] * pitchScale);
+        ampDecay = envelopeDecay((0.027f + std::pow(decayParam, 1.9f) * 0.22f) * (accent ? 1.25f : 1.0f), sr);
+        updateFilters(sr);
     }
 
     float process(double sr) {
@@ -606,26 +619,20 @@ struct CymbalVoice {
         const float dt = static_cast<float>(1.0 / sr);
         timeSec += dt;
 
-        static constexpr double normalFreqs[6] = {296.0, 419.0, 513.0, 622.0, 814.0, 1086.0};
-        static constexpr double colorFreqs[6]  = {358.0, 517.0, 661.0, 809.0, 1093.0, 1471.0};
-        const double* freqs = colorTone ? colorFreqs : normalFreqs;
-        double pitchMult = 0.65 * std::pow(2.5, static_cast<double>(pitchParam));
-
         float metal = 0.0f;
         for (int i = 0; i < 6; ++i) {
-            const double step = std::min(0.49, freqs[i] * pitchMult / sr);
+            const double step = steps[i];
             phases[i] += step;
             if (phases[i] >= 1.0) phases[i] -= 1.0;
-            metal += bandlimitedSquare(phases[i], step) * 0.22f;
+            metal += bandlimitedSquare(phases[i], step) * (i == 0 ? 0.35f : 0.16f);
         }
-        metal += noise.next() * 0.28f;
+        metal += noise.next() * 0.33f;
 
         float cleaned = hpFilter.process(metal).hp;
         auto toneOut = bpFilter.process(cleaned);
         float filtered = toneOut.lp * 0.82f + toneOut.bp * (0.28f + 0.52f * toneParam);
 
-        float decayTau = (0.11f + std::pow(decayParam, 1.9f) * 2.2f) * (accent ? 1.25f : 1.0f);
-        ampEnv *= std::exp(-dt / decayTau);
+        ampEnv *= ampDecay;
         float attack = static_cast<float>(std::min(1.0, timeSec / 0.001));
         float velGain = (0.60f + 0.40f * velocity) * (accent ? 1.25f : 1.0f);
 
@@ -656,6 +663,10 @@ struct CowbellVoice {
     float levelParam = 0.72f;
     SVFilter bpFilter;
 
+
+    double step1 = 0.0, step2 = 0.0;
+    float fastDecay = 0.0f, slowDecay = 0.0f;
+
     void reset() {
         active = false;
         p1 = p2 = 0.0;
@@ -665,8 +676,8 @@ struct CowbellVoice {
 
     void updateFilters(double sr) {
         float pitchScale = 0.62f * std::pow(2.6f, pitchParam);
-        float center = (accent ? 740.0f : 690.0f) * pitchScale * (0.75f + 0.65f * toneParam);
-        float q = 2.0f + toneParam * 5.5f;
+        float center = (accent ? 1660.0f : 1540.0f) * pitchScale * (0.75f + 0.65f * toneParam);
+        float q = 1.0f + toneParam * 2.2f;
         bpFilter.setParams(center, q, sr);
     }
 
@@ -677,23 +688,26 @@ struct CowbellVoice {
         velocity = clampf(vel, 0.05f, 1.0f);
         accent = isAccent;
         colorRing = isColor || (p.get(DSParamCowColor) >= 0.5f);
+        fastEnv = 1.0f;
+        slowEnv = 1.0f;
+        updateLiveParams(p, sr);
+    }
+
+    void updateLiveParams(const VoiceParams& p, double sr) {
         pitchParam = clampf(p.get(DSParamCowPitch), 0.0f, 1.0f);
         decayParam = clampf(p.get(DSParamCowDecay), 0.0f, 1.0f);
         toneParam  = clampf(p.get(DSParamCowTone), 0.0f, 1.0f);
         levelParam = clampf(p.get(DSParamCowLevel), 0.0f, 1.0f);
-        fastEnv = 1.0f;
-        slowEnv = 1.0f;
-        updateFilters(sr);
+        updateCoefficients(sr);
     }
 
-    void updateLiveParams(const VoiceParams& p, bool hasPLock, double sr) {
-        if (!hasPLock) {
-            pitchParam = clampf(p.get(DSParamCowPitch), 0.0f, 1.0f);
-            decayParam = clampf(p.get(DSParamCowDecay), 0.0f, 1.0f);
-            toneParam  = clampf(p.get(DSParamCowTone), 0.0f, 1.0f);
-            levelParam = clampf(p.get(DSParamCowLevel), 0.0f, 1.0f);
-            if (active) updateFilters(sr);
-        }
+    void updateCoefficients(double sr) {
+        const double pitchScale = 0.62 * std::pow(2.6, static_cast<double>(pitchParam));
+        step1 = 557.5 * pitchScale / sr;
+        step2 = 835.0 * pitchScale / sr;
+        fastDecay = envelopeDecay(0.012f, sr);
+        slowDecay = envelopeDecay((0.011f + std::pow(decayParam, 1.6f) * 0.043f) * (accent ? 1.25f : 1.0f), sr);
+        updateFilters(sr);
     }
 
     float process(double sr) {
@@ -701,9 +715,6 @@ struct CowbellVoice {
         const float dt = static_cast<float>(1.0 / sr);
         timeSec += dt;
 
-        double pitchScale = 0.62 * std::pow(2.6, static_cast<double>(pitchParam));
-        const double step1 = (545.0 * pitchScale) / sr;
-        const double step2 = (815.0 * pitchScale) / sr;
         p1 += step1;
         p2 += step2;
         if (p1 >= 1.0) p1 -= 1.0;
@@ -711,12 +722,14 @@ struct CowbellVoice {
 
         float sq1 = bandlimitedSquare(p1, step1) * 0.5f;
         float sq2 = bandlimitedSquare(p2, step2) * 0.5f;
-        float sq = colorRing ? (sq1 + sq2 + (sq1 * sq2 * 2.4f)) : (sq1 + sq2);
+        const double overtonePhase = p2 < 0.5 ? p2 * 2.0 : (p2 - 0.5) * 2.0;
+        const float overtone = bandlimitedSquare(overtonePhase, audiblePhaseStep(step2 * 2.0));
+        float sq = 0.65f * sq1 + 0.82f * sq2 + 0.66f * overtone;
+        if (colorRing) sq += sq1 * sq2 * 2.4f;
 
-        fastEnv *= std::exp(-dt / 0.018f);
-        float slowTau = (0.055f + std::pow(decayParam, 1.6f) * 0.55f) * (accent ? 1.25f : 1.0f);
-        slowEnv *= std::exp(-dt / slowTau);
-        float env = fastEnv * 0.52f + slowEnv * 0.48f;
+        fastEnv *= fastDecay;
+        slowEnv *= slowDecay;
+        float env = fastEnv * 0.35f + slowEnv * 0.65f;
 
         float filtered = bpFilter.process(sq * env).bp * (colorRing ? 2.8f : 2.1f);
         float velGain = (0.60f + 0.40f * velocity) * (accent ? 1.25f : 1.0f);
@@ -743,12 +756,17 @@ struct HiHatVoice {
     bool accent = false;
     bool chDecayColor = false;
     bool ohHarmonicsColor = false;
-    float toneParam = 0.60f;
+    static constexpr float neutralOpenTone = 0.60f;
+    float toneParam = neutralOpenTone;
     float decayParam = 0.35f;
     float metalParam = 0.65f;
     float levelParam = 0.75f;
     NoiseGen noise;
     SVFilter hpFilter, bpFilter;
+
+
+    std::array<double, 6> steps{};
+    float ampDecay = 0.0f;
 
     void reset() {
         active = false;
@@ -761,10 +779,7 @@ struct HiHatVoice {
     }
 
     void updateFilters(double sr) {
-        // Authentic DrumBrute Impact Hats Tone:
-        // Fixed 2.8 kHz analog Hi-Hat HPF removes low mud, while Tone sweeps a TRUE dark->bright LPF!
-        // Tone 0.0 = dark/muted vintage hat (~1.9 kHz) -> Tone 1.0 = razor crisp sizzle (~17 kHz)!
-        hpFilter.setParams(ohHarmonicsColor ? 3300.0f : 2750.0f, 0.85f, sr);
+        hpFilter.setParams(ohHarmonicsColor ? 4300.0f : 3850.0f, 0.85f, sr);
         float toneLP = 1900.0f * std::pow(9.0f, toneParam);
         bpFilter.setParams(toneLP, ohHarmonicsColor ? 1.85f : 1.05f, sr);
     }
@@ -776,8 +791,17 @@ struct HiHatVoice {
         velocity = clampf(vel, 0.05f, 1.0f);
         accent = isAccent;
 
-        if (openHat) {
-            toneParam  = clampf(p.get(DSParamOpenHatTone), 0.0f, 1.0f);
+
+        chDecayColor = (!openHat) && (stepColor || p.get(DSParamClosedHatColor) >= 0.5f);
+        ohHarmonicsColor = (p.get(DSParamOpenHatColor) >= 0.5f) || (openHat && stepColor);
+
+        ampEnv = 1.0f;
+        updateLiveParams(p, sr);
+    }
+
+    void updateLiveParams(const VoiceParams& p, double sr) {
+        if (isOpen) {
+            toneParam  = clampf(p.get(DSParamClosedHatTone) + (p.get(DSParamOpenHatTone) - neutralOpenTone), 0.0f, 1.0f);
             decayParam = clampf(p.get(DSParamOpenHatDecay), 0.0f, 1.0f);
             metalParam = clampf(p.get(DSParamOpenHatMetal), 0.0f, 1.0f);
             levelParam = clampf(p.get(DSParamOpenHatLevel), 0.0f, 1.0f);
@@ -787,29 +811,24 @@ struct HiHatVoice {
             metalParam = clampf(p.get(DSParamClosedHatMetal), 0.0f, 1.0f);
             levelParam = clampf(p.get(DSParamClosedHatLevel), 0.0f, 1.0f);
         }
-
-        chDecayColor = (!openHat) && (stepColor || p.get(DSParamClosedHatColor) >= 0.5f);
-        ohHarmonicsColor = (p.get(DSParamOpenHatColor) >= 0.5f) || (openHat && stepColor);
-
-        ampEnv = 1.0f;
-        updateFilters(sr);
+        updateCoefficients(sr);
     }
 
-    void updateLiveParams(const VoiceParams& p, bool hasPLock, double sr) {
-        if (!hasPLock) {
-            if (isOpen) {
-                toneParam  = clampf(p.get(DSParamOpenHatTone), 0.0f, 1.0f);
-                decayParam = clampf(p.get(DSParamOpenHatDecay), 0.0f, 1.0f);
-                metalParam = clampf(p.get(DSParamOpenHatMetal), 0.0f, 1.0f);
-                levelParam = clampf(p.get(DSParamOpenHatLevel), 0.0f, 1.0f);
-            } else {
-                toneParam  = clampf(p.get(DSParamClosedHatTone), 0.0f, 1.0f);
-                decayParam = clampf(p.get(DSParamClosedHatDecay), 0.0f, 1.0f);
-                metalParam = clampf(p.get(DSParamClosedHatMetal), 0.0f, 1.0f);
-                levelParam = clampf(p.get(DSParamClosedHatLevel), 0.0f, 1.0f);
-            }
-            if (active) updateFilters(sr);
+    void updateCoefficients(double sr) {
+        static constexpr std::array normalFreqs{6398.0, 5291.0, 3615.0, 5842.0, 4169.0, 8622.0};
+        static constexpr std::array colorFreqs{6740.0, 5591.0, 4024.0, 6152.0, 4785.0, 9157.0};
+        const auto& freqs = ohHarmonicsColor ? colorFreqs : normalFreqs;
+        for (size_t i = 0; i < steps.size(); ++i) steps[i] = audiblePhaseStep(freqs[i] / sr);
+        float decayTau;
+        if (isOpen) {
+            decayTau = (0.018f + std::pow(decayParam, 1.9f) * 0.20f) * (accent ? 1.25f : 1.0f);
+        } else {
+            float baseCH = 0.008f + std::pow(decayParam, 1.55f) * 0.062f;
+            decayTau = (chDecayColor ? (baseCH * 1.55f) : baseCH) * (accent ? 1.30f : 1.0f);
         }
+
+        ampDecay = envelopeDecay(decayTau, sr);
+        updateFilters(sr);
     }
 
     float process(double sr) {
@@ -817,18 +836,14 @@ struct HiHatVoice {
         const float dt = static_cast<float>(1.0 / sr);
         timeSec += dt;
 
-        static constexpr double stdFreqs[6]  = {263.0, 400.0, 421.0, 474.0, 587.0, 845.0};
-        static constexpr double harmFreqs[6] = {311.0, 487.0, 541.0, 673.0, 883.0, 1297.0};
-        const double* freqs = ohHarmonicsColor ? harmFreqs : stdFreqs;
-
         float metal = 0.0f;
         float ring = 1.0f;
         for (int i = 0; i < 6; ++i) {
-            const double step = freqs[i] / sr;
+            const double step = steps[i];
             phases[i] += step;
             if (phases[i] >= 1.0) phases[i] -= 1.0;
             float s = bandlimitedSquare(phases[i], step);
-            metal += s * 0.19f;
+            metal += s * (i == 0 ? 0.29f : 0.16f);
             if (i == 1 || i == 4) ring *= s;
         }
         if (ohHarmonicsColor) {
@@ -840,15 +855,7 @@ struct HiHatVoice {
         auto toneOut = bpFilter.process(cleaned);
         float filtered = toneOut.lp * 0.90f + toneOut.bp * (0.20f + 0.55f * toneParam);
 
-        float decayTau;
-        if (isOpen) {
-            decayTau = (0.085f + std::pow(decayParam, 1.9f) * 1.40f) * (accent ? 1.25f : 1.0f);
-        } else {
-            float baseCH = 0.015f + std::pow(decayParam, 1.55f) * 0.13f;
-            decayTau = (chDecayColor ? (baseCH * 2.65f) : baseCH) * (accent ? 1.30f : 1.0f);
-        }
-
-        ampEnv *= std::exp(-dt / decayTau);
+        ampEnv *= ampDecay;
         float attack = static_cast<float>(std::min(1.0, timeSec / 0.0003));
         float velGain = (0.58f + 0.42f * velocity) * (accent ? 1.28f : 1.0f);
         float sig = std::tanh(filtered * ampEnv * attack * velGain * 1.15f);
@@ -883,6 +890,11 @@ struct FMDrumVoice {
     float feedbackParam = 0.18f;
     float levelParam = 0.78f;
 
+
+    float carrierBase = 0.0f, fmAmtCurved = 0.0f;
+    double modStep = 0.0;
+    float pitchDecay = 0.0f, ampDecay = 0.0f, modDecay = 0.0f;
+
     void reset() {
         active = false;
         carrierPhase = modPhase = 0.0;
@@ -890,7 +902,7 @@ struct FMDrumVoice {
         ampEnv = modEnv = pitchEnv = 0.0f;
     }
 
-    void trigger(float vel, bool isAccent, bool isColor, const VoiceParams& p) {
+    void trigger(float vel, bool isAccent, bool isColor, const VoiceParams& p, double sr) {
         active = true;
         carrierPhase = 0.0;
         modPhase = 0.0;
@@ -899,26 +911,30 @@ struct FMDrumVoice {
         velocity = clampf(vel, 0.05f, 1.0f);
         accent = isAccent;
         colorPitchEnv = isColor || (p.get(DSParamFMColor) >= 0.5f);
+        ampEnv = 1.0f;
+        modEnv = 1.0f;
+        pitchEnv = 1.0f;
+        updateLiveParams(p, sr);
+    }
+
+    void updateLiveParams(const VoiceParams& p, double sr) {
         modPitchParam = clampf(p.get(DSParamFMModPitch), 0.0f, 1.0f);
         fmAmountParam = clampf(p.get(DSParamFMAmount), 0.0f, 1.0f);
         decayParam = clampf(p.get(DSParamFMDecay), 0.0f, 1.0f);
         carrierPitchParam = clampf(p.get(DSParamFMCarrierPitch), 0.0f, 1.0f);
         feedbackParam = clampf(p.get(DSParamFMFeedback), 0.0f, 1.0f);
         levelParam = clampf(p.get(DSParamFMLevel), 0.0f, 1.0f);
-        ampEnv = 1.0f;
-        modEnv = 1.0f;
-        pitchEnv = 1.0f;
+        updateCoefficients(sr);
     }
 
-    void updateLiveParams(const VoiceParams& p, bool hasPLock) {
-        if (!hasPLock) {
-            modPitchParam = clampf(p.get(DSParamFMModPitch), 0.0f, 1.0f);
-            fmAmountParam = clampf(p.get(DSParamFMAmount), 0.0f, 1.0f);
-            decayParam = clampf(p.get(DSParamFMDecay), 0.0f, 1.0f);
-            carrierPitchParam = clampf(p.get(DSParamFMCarrierPitch), 0.0f, 1.0f);
-            feedbackParam = clampf(p.get(DSParamFMFeedback), 0.0f, 1.0f);
-            levelParam = clampf(p.get(DSParamFMLevel), 0.0f, 1.0f);
-        }
+    void updateCoefficients(double sr) {
+        carrierBase = 38.0f * std::pow(36.8f, carrierPitchParam);
+        modStep = kTwoPi * (4.5f * std::pow(755.0f, modPitchParam)) / sr;
+        fmAmtCurved = std::pow(fmAmountParam, 1.35f) * (accent ? 1.22f : 1.0f);
+        const float decayTau = (0.028f + std::pow(decayParam, 1.85f) * 0.61f) * (accent ? 1.22f : 1.0f);
+        pitchDecay = envelopeDecay(0.082f, sr);
+        ampDecay = envelopeDecay(decayTau, sr);
+        modDecay = envelopeDecay(decayTau * 1.15f, sr);
     }
 
     float process(double sr) {
@@ -926,22 +942,13 @@ struct FMDrumVoice {
         const float dt = static_cast<float>(1.0 / sr);
         timeSec += dt;
 
-        // Authentic DrumBrute Impact FM Drum (matches Arturia manual p. 39-40 experiment 1:1!):
-        // - Carrier Pitch: 38 Hz .. 1400 Hz (pure sine tone when FM Amt = 0 & Grit = 0!)
-        // - Mod Pitch: 4.5 Hz (classic violin vibrato at min!) .. 3400 Hz (metallic FM bells/percussion!)
-        // - Color (Pitch Env): bold ~2.6 octave carrier pitch drop
-        float carrierBase = 38.0f * std::pow(36.8f, carrierPitchParam);
-        float modFreq = 4.5f * std::pow(755.0f, modPitchParam);
-
-        pitchEnv *= std::exp(-dt / 0.082f);
+        pitchEnv *= pitchDecay;
         float carrierFreq = carrierBase * (colorPitchEnv ? (1.0f + 4.8f * pitchEnv) : 1.0f);
 
-        float decayTau = (0.030f + std::pow(decayParam, 1.85f) * 1.95f) * (accent ? 1.22f : 1.0f);
-        ampEnv *= std::exp(-dt / decayTau);
-        // Keep modulation active throughout sustain (like analog DrumBrute FM VCO!)
-        modEnv *= std::exp(-dt / (decayTau * 1.15f));
+        ampEnv *= ampDecay;
+        modEnv *= modDecay;
 
-        modPhase += kTwoPi * modFreq / sr;
+        modPhase += modStep;
         if (modPhase >= kTwoPi) modPhase -= kTwoPi;
 
         // Analog FM self-feedback (Grit = 0 -> pure sine modulator; >0 -> gritty metallic harmonics)
@@ -950,7 +957,6 @@ struct FMDrumVoice {
 
         // Combine authentic frequency modulation (gives true musical vibrato at low Mod Pitch)
         // + phase modulation (gives punchy audio-rate FM timbres at higher Mod Pitch)
-        float fmAmtCurved = std::pow(fmAmountParam, 1.35f) * (accent ? 1.22f : 1.0f);
         float vibratoDepth = fmAmtCurved * 0.55f * (0.45f + 0.55f * modEnv);
         float instCarrierFreq = clampf(carrierFreq * (1.0f + modOsc * vibratoDepth), 15.0f, static_cast<float>(sr * 0.42));
 
@@ -983,7 +989,8 @@ struct MetronomeVoice {
     bool active = false;
     double phase = 0.0;
     float env = 0.0f;
-    float freq = 1000.0f;
+    double phaseStep = 0.0;
+    float decay = 0.0f;
 
     void reset() {
         active = false;
@@ -991,19 +998,19 @@ struct MetronomeVoice {
         env = 0.0f;
     }
 
-    void trigger(bool isDownbeat) {
+    void trigger(bool isDownbeat, double sr) {
         active = true;
         phase = 0.0;
         env = 1.0f;
-        freq = isDownbeat ? 1760.0f : 1175.0f;
+        phaseStep = kTwoPi * (isDownbeat ? 1760.0 : 1175.0) / sr;
+        decay = envelopeDecay(0.008f, sr);
     }
 
-    float process(double sr, float volume) {
+    float process(float volume) {
         if (!active || volume <= 0.001f) return 0.0f;
-        const float dt = static_cast<float>(1.0 / sr);
-        phase += kTwoPi * freq / sr;
+        phase += phaseStep;
         if (phase >= kTwoPi) phase -= kTwoPi;
-        env *= std::exp(-dt / 0.008f);
+        env *= decay;
         if (env < 0.0005f) {
             active = false;
             return 0.0f;
@@ -1019,18 +1026,25 @@ struct MasterDistortion {
     SVFilter postLP;
     float dcX1 = 0.0f;
     float dcY1 = 0.0f;
+    float lastAmount = -1.0f;
+    float drive = 1.0f, makeup = 1.0f;
 
-    void reset(double sr) {
+    void reset() {
         postLP.reset();
-        postLP.setParams(9500.0f, 0.72f, sr);
         dcX1 = dcY1 = 0.0f;
+        lastAmount = -1.0f;
     }
 
     float process(float inSample, float amount, bool enabled, double sr) {
-        if (!enabled) return std::tanh(inSample * 0.95f);
+        if (!enabled) return inSample == 0.0f ? 0.0f : std::tanh(inSample * 0.95f);
 
-        float a = clampf(amount, 0.0f, 1.0f);
-        float drive = 1.2f + std::pow(a, 1.8f) * 28.0f;
+        const float a = clampf(amount, 0.0f, 1.0f);
+        if (a != lastAmount) {
+            lastAmount = a;
+            drive = 1.2f + std::pow(a, 1.8f) * 28.0f;
+            makeup = 1.0f / (1.0f + a * 0.42f);
+            postLP.setParams(11500.0f - a * 3800.0f, 0.75f, sr);
+        }
         float x = inSample * drive;
 
         float softClip = std::tanh(x + 0.14f * a * x * x);
@@ -1041,12 +1055,7 @@ struct MasterDistortion {
         dcX1 = shaped;
         dcY1 = dcOut;
 
-        float cutoff = 11500.0f - a * 3800.0f;
-        postLP.setParams(cutoff, 0.75f, sr);
-        float smooth = postLP.process(dcOut).lp;
-
-        float comp = 1.0f / (1.0f + a * 0.42f);
-        return smooth * comp;
+        return postLP.process(dcOut).lp * makeup;
     }
 };
 
