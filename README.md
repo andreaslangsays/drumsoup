@@ -126,8 +126,8 @@ All packages require macOS 14 or later. Universal packages contain both `arm64` 
 
 | Format | Universal | Apple Silicon only |
 | --- | --- | --- |
-| Standalone + AUv3 | [Download](dist/DrumSoup-Impact-0.3.1-macOS-local.pkg) | [Download](dist/DrumSoup-Impact-0.3.1-macOS-arm64-local.pkg) |
-| VST3 | [Download](dist/DrumSoup-Impact-VST3-0.3.1-macOS-local.pkg) | [Download](dist/DrumSoup-Impact-VST3-0.3.1-macOS-arm64-local.pkg) |
+| Standalone + AUv3 | [Download](https://github.com/andreaslangsays/drumsoup/raw/refs/tags/v0.3.1/dist/DrumSoup-Impact-0.3.1-macOS-local.pkg) | [Download](https://github.com/andreaslangsays/drumsoup/raw/refs/tags/v0.3.1/dist/DrumSoup-Impact-0.3.1-macOS-arm64-local.pkg) |
+| VST3 | [Download](https://github.com/andreaslangsays/drumsoup/raw/refs/tags/v0.3.1/dist/DrumSoup-Impact-VST3-0.3.1-macOS-local.pkg) | [Download](https://github.com/andreaslangsays/drumsoup/raw/refs/tags/v0.3.1/dist/DrumSoup-Impact-VST3-0.3.1-macOS-arm64-local.pkg) |
 
 Open the installed app once before launching your AU host. For VST3, rescan your host’s plug-ins after installation.
 
@@ -300,8 +300,8 @@ Alle Pakete setzen macOS 14 oder neuer voraus. Die Universal-Pakete enthalten `a
 
 | Format | Universal | Nur Apple Silicon |
 | --- | --- | --- |
-| Standalone + AUv3 | [Download](dist/DrumSoup-Impact-0.3.1-macOS-local.pkg) | [Download](dist/DrumSoup-Impact-0.3.1-macOS-arm64-local.pkg) |
-| VST3 | [Download](dist/DrumSoup-Impact-VST3-0.3.1-macOS-local.pkg) | [Download](dist/DrumSoup-Impact-VST3-0.3.1-macOS-arm64-local.pkg) |
+| Standalone + AUv3 | [Download](https://github.com/andreaslangsays/drumsoup/raw/refs/tags/v0.3.1/dist/DrumSoup-Impact-0.3.1-macOS-local.pkg) | [Download](https://github.com/andreaslangsays/drumsoup/raw/refs/tags/v0.3.1/dist/DrumSoup-Impact-0.3.1-macOS-arm64-local.pkg) |
+| VST3 | [Download](https://github.com/andreaslangsays/drumsoup/raw/refs/tags/v0.3.1/dist/DrumSoup-Impact-VST3-0.3.1-macOS-local.pkg) | [Download](https://github.com/andreaslangsays/drumsoup/raw/refs/tags/v0.3.1/dist/DrumSoup-Impact-VST3-0.3.1-macOS-arm64-local.pkg) |
 
 Öffne die installierte App einmal, bevor du deine AU-DAW startest. Starte für VST3 nach der Installation den Plug-in-Scan in deiner DAW neu.
 
