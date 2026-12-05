@@ -220,22 +220,37 @@ public struct InstrumentRackView: View {
                                    litColor: DSTheme.ledRed, width: 43) {
                         store.pressMuteButton()
                     }
+                    .accessibilityLabel(l10n.t("a11y.muteMode"))
+                    .accessibilityValue(controlState(store.muteModeActive))
+                    .accessibilityIdentifier("rack-mute")
                     HardwareButton(title: "Solo", isLit: store.soloModeActive || anySoloed,
                                    litColor: DSTheme.ledAmber, width: 43) {
                         store.pressSoloButton()
                     }
+                    .accessibilityLabel(l10n.t("a11y.soloMode"))
+                    .accessibilityValue(controlState(store.soloModeActive))
+                    .accessibilityIdentifier("rack-solo")
                     HardwareButton(title: "Shift", isLit: store.shiftHeld,
                                    litColor: DSTheme.ledBlue, width: 43) {
                         store.shiftHeld.toggle()
                     }
+                    .accessibilityLabel(l10n.t("a11y.shift"))
+                    .accessibilityValue(controlState(store.shiftHeld))
+                    .accessibilityIdentifier("rack-shift")
                     HardwareButton(title: "Color", isLit: store.isColorModeActive,
                                    litColor: DSTheme.impactOrange, width: 43) {
                         store.pressColorButton()
                     }
+                    .accessibilityLabel(l10n.t("a11y.colorMode"))
+                    .accessibilityValue(controlState(store.isColorModeActive))
+                    .accessibilityIdentifier("rack-color")
                     HardwareButton(title: "Metro", isLit: store.value(for: DSParamMetroOn) >= 0.5,
                                    litColor: DSTheme.ledGreen, width: 43) {
                         store.toggleSwitchParameter(DSParamMetroOn, allowPLock: false)
                     }
+                    .accessibilityLabel(l10n.t("a11y.metronome"))
+                    .accessibilityValue(controlState(store.value(for: DSParamMetroOn) >= 0.5))
+                    .accessibilityIdentifier("rack-metronome")
                     KnobView(
                         label: "Click",
                         value: store.value(for: DSParamMetroVolume),
@@ -300,6 +315,9 @@ public struct InstrumentRackView: View {
                     ) {
                         store.toggleSwitchParameter(DSParamMetroOn, allowPLock: false)
                     }
+                    .accessibilityLabel(l10n.t("a11y.metronome"))
+                    .accessibilityValue(controlState(store.value(for: DSParamMetroOn) >= 0.5))
+                    .accessibilityIdentifier("rack-metronome")
                 }
                 .padding(5)
                 .background(
@@ -318,6 +336,9 @@ public struct InstrumentRackView: View {
                 ) {
                     store.pressMuteButton()
                 }
+                .accessibilityLabel(l10n.t("a11y.muteMode"))
+                .accessibilityValue(controlState(store.muteModeActive))
+                .accessibilityIdentifier("rack-mute")
 
                 HardwareButton(
                     title: "Solo",
@@ -330,6 +351,9 @@ public struct InstrumentRackView: View {
                 ) {
                     store.pressSoloButton()
                 }
+                .accessibilityLabel(l10n.t("a11y.soloMode"))
+                .accessibilityValue(controlState(store.soloModeActive))
+                .accessibilityIdentifier("rack-solo")
 
                 Spacer(minLength: 4)
 
@@ -363,6 +387,9 @@ public struct InstrumentRackView: View {
                     .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(l10n.t("a11y.shift"))
+                .accessibilityValue(controlState(store.shiftHeld))
+                .accessibilityIdentifier("rack-shift")
 
                 HardwareButton(
                     title: store.colorLocked ? "Color 🔒" : "Color",
@@ -375,12 +402,19 @@ public struct InstrumentRackView: View {
                 ) {
                     store.pressColorButton()
                 }
+                .accessibilityLabel(l10n.t("a11y.colorMode"))
+                .accessibilityValue(controlState(store.isColorModeActive))
+                .accessibilityIdentifier("rack-color")
             }
             .padding(6)
         }
     }
 
     // MARK: - Unified Independent Instrument Channel Strip
+    private func controlState(_ isOn: Bool) -> String {
+        l10n.t(isOn ? "a11y.on" : "a11y.off")
+    }
+
     private func instrumentStrip(_ strip: InstrumentStrip) -> some View {
         let instrument = strip.instrument
         let isSelected = store.selectedTrack == instrument
