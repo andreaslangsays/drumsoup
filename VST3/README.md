@@ -26,7 +26,9 @@ validator and leaves the system's plug-in directories untouched.
 The smoke test loads the built bundle in an independent SDK host. It checks
 MIDI onset position, all nine auxiliary stereo outputs in offline mode, the
 master-level automation ramp, component-state recall and the Cocoa editor’s
-attachment, resizing and removal. It compares the kick output to the AU adapter
+attachment, resizing and removal. It loads a second instance and checks that
+restoring state and rendering notes on one instance leave the other instance's
+master level and audio independent. It compares the kick output to the AU adapter
 using the same sample rate, timestamp and note. It also checks the host context
 requirements and verifies the sequencer fires step zero after a backward cycle
 jump. For an optional local DAW test, copy the bundle to

@@ -259,6 +259,77 @@ bool testInstrument(IComponent& component, IAudioProcessor& processor, IEditCont
     return success;
 }
 
+bool testIndependentInstances(IComponent& muted, IComponent& audible) {
+    constexpr int frames = 1024;
+    const FUnknownPtr<IAudioProcessor> mutedProcessor(&muted), audibleProcessor(&audible);
+    const FUnknownPtr<IEditController> mutedController(&muted), audibleController(&audible);
+    if (!require(mutedProcessor && audibleProcessor && mutedController && audibleController,
+                 "Both instances must provide processor and controller interfaces")) return false;
+
+    // testInstrument leaves the first instance at zero master gain. The second is at its factory default.
+    auto mutedState = owned(new BufferStream());
+    auto audibleState = owned(new BufferStream());
+    const auto restore = [](IComponent& component, IBStream& state) {
+        return state.seek(0, IBStream::kIBSeekSet, nullptr) == kResultOk && component.setState(&state) == kResultOk;
+    };
+    const auto audibleLevel = audibleController->getParamNormalized(DSParamMasterLevel);
+    if (!require(muted.getState(mutedState) == kResultOk && audible.getState(audibleState) == kResultOk &&
+                 restore(muted, *audibleState) && mutedController->getParamNormalized(DSParamMasterLevel) == audibleLevel &&
+                 restore(muted, *mutedState) && mutedController->getParamNormalized(DSParamMasterLevel) == 0 &&
+                 audibleLevel > 0.5 && audibleController->getParamNormalized(DSParamMasterLevel) == audibleLevel,
+                 "State restore on one instance changed the other instance's master level")) return false;
+
+    const auto configure = [](IComponent& component, IAudioProcessor& processor) {
+        for (int32 bus = 0; bus < component.getBusCount(kAudio, kOutput); ++bus) {
+            if (component.activateBus(kAudio, kOutput, bus, bus == 0) != kResultOk) return false;
+        }
+        ProcessSetup setup{kRealtime, kSample32, frames, 48000.0};
+        return component.activateBus(kEvent, kInput, 0, true) == kResultOk &&
+            processor.setupProcessing(setup) == kResultOk;
+    };
+    if (!require(configure(muted, *mutedProcessor) && configure(audible, *audibleProcessor),
+                 "Could not configure both instances")) return false;
+
+    std::array<float, frames> left{}, right{};
+    Sample32* channels[] = {left.data(), right.data()};
+    AudioBusBuffers output{};
+    output.numChannels = 2;
+    output.channelBuffers32 = channels;
+    ProcessData data;
+    data.numOutputs = 1;
+    data.numSamples = frames;
+    data.outputs = &output;
+    EventList notes;
+    Event hit{};
+    hit.type = Event::kNoteOnEvent;
+    hit.noteOn.pitch = 36;
+    hit.noteOn.velocity = 100.0f / 127.0f;
+    if (!require(notes.addEvent(hit) == kResultOk, "Could not queue kick for the two-instance test")) return false;
+
+    bool success = require(muted.setActive(true) == kResultOk && mutedProcessor->setProcessing(true) == kResultOk &&
+                           audible.setActive(true) == kResultOk && audibleProcessor->setProcessing(true) == kResultOk,
+                           "Could not start both instances");
+    if (success) {
+        data.inputEvents = &notes;
+        success &= require(mutedProcessor->process(data) == kResultOk && output.silenceFlags == 3 &&
+                           peak(left, 0, frames) == 0 && peak(right, 0, frames) == 0,
+                           "Restored muted instance produced signal");
+        data.inputEvents = nullptr;
+        success &= require(audibleProcessor->process(data) == kResultOk && output.silenceFlags == 3 &&
+                           peak(left, 0, frames) == 0 && peak(right, 0, frames) == 0,
+                           "A kick in the first instance leaked into the second instance");
+        data.inputEvents = &notes;
+        success &= require(audibleProcessor->process(data) == kResultOk && output.silenceFlags == 0 &&
+                           peak(left, 0, frames) > 0.1f && peak(right, 0, frames) > 0.1f,
+                           "The second instance did not render its own kick");
+    }
+    success &= require(mutedProcessor->setProcessing(false) == kResultOk && muted.setActive(false) == kResultOk,
+                       "Could not stop the muted instance");
+    success &= require(audibleProcessor->setProcessing(false) == kResultOk && audible.setActive(false) == kResultOk,
+                       "Could not stop the audible instance");
+    return success;
+}
+
 } // namespace
 
 int run(int argc, char** argv) {
@@ -280,7 +351,16 @@ int run(int argc, char** argv) {
         if (!component || component->initialize(host) != kResultOk) return 1;
         const FUnknownPtr<IAudioProcessor> processor(component);
         const FUnknownPtr<IEditController> controller(component);
-        const bool passed = processor && controller && testInstrument(*component, *processor, *controller);
+        bool passed = processor && controller && testInstrument(*component, *processor, *controller);
+        if (passed) {
+            auto second = factory.createInstance<IComponent>(identifier.ID());
+            if (require(second && second->initialize(host) == kResultOk, "Could not create a second instance")) {
+                passed = testIndependentInstances(*component, *second);
+                second->terminate();
+            } else {
+                passed = false;
+            }
+        }
         component->terminate();
         return passed ? 0 : 1;
     }
