@@ -140,6 +140,7 @@ public final class DrumSoupStore: ObservableObject {
     private var observedParameterTree: AUParameterTree?
     private var telemetryTimer: Timer?
     private var lastProjectRevision: UInt64 = 0
+    private var lastParameterProjectRevision: UInt64 = 0
     private var lastFlashCounters: [UInt32] = Array(repeating: 0, count: Int(DSInstrumentCount.rawValue))
     private var tapTimes: [Date] = []
     private var lastStopTimes: [Date] = []
@@ -151,9 +152,7 @@ public final class DrumSoupStore: ObservableObject {
         self.patternSnapshot = backend.bridge.snapshotCurrentPattern()
         self.settingsSnapshot = backend.bridge.deviceSettings()
 
-        for spec in DrumSoupParameterCatalog.allSpecs {
-            paramValues[spec.id] = backend.bridge.getParameter(spec.id)
-        }
+        refreshParameterValues()
 
         if let tree = backend.parameterTree {
             self.observedParameterTree = tree
@@ -243,6 +242,10 @@ public final class DrumSoupStore: ObservableObject {
         if flashesChanged { telemetry.padFlashLevels = nextFlashes }
 
         let revision = bridge.projectRevision()
+        // Document recall updates the engine without sending AU parameter events.
+        if revision != lastParameterProjectRevision {
+            refreshParameterValues()
+        }
         if revision != lastProjectRevision {
             refreshSnapshots()
         }
@@ -1062,10 +1065,19 @@ public final class DrumSoupStore: ObservableObject {
     public func refreshFromBackend() { syncRestoredState() }
 
     private func syncRestoredState() {
-        for spec in DrumSoupParameterCatalog.allSpecs {
-            paramValues[spec.id] = bridge.getParameter(spec.id)
-        }
         refreshSnapshots()
+        refreshParameterValues()
+    }
+
+    private func refreshParameterValues() {
+        lastParameterProjectRevision = bridge.projectRevision()
+        var restoredValues = paramValues
+        for spec in DrumSoupParameterCatalog.allSpecs {
+            restoredValues[spec.id] = bridge.getParameter(spec.id)
+        }
+        if restoredValues != paramValues {
+            paramValues = restoredValues
+        }
     }
 
     public func resetFactoryPreset() {

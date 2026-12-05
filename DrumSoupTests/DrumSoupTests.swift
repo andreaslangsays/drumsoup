@@ -175,6 +175,29 @@ final class DrumSoupTests: XCTestCase {
         XCTAssertEqual(lockedVal ?? -1, 0.88, accuracy: 0.001, "Step Parameter Lock should persist across fullState save/restore")
     }
 
+    @MainActor
+    func testOpenAUEditorRefreshesParameterAfterDocumentRecall() async throws {
+        let source = try makeAU()
+        let sourceStore = DrumSoupStore(audioUnit: source)
+        sourceStore.setParameter(DSParamKickDecay, value: 0.64)
+        let state = try XCTUnwrap(source.fullStateForDocument)
+
+        let restored = try makeAU()
+        let editor = DrumSoupStore(audioUnit: restored)
+        XCTAssertEqual(editor.value(for: DSParamKickDecay), 0.45, accuracy: 0.001)
+        restored.fullStateForDocument = state
+        XCTAssertEqual(restored.bridge.getParameter(DSParamKickDecay), 0.64, accuracy: 0.001)
+        // A host bank or pattern event can refresh the editor's pattern before its next poll.
+        editor.refreshSnapshots()
+
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(2)
+        while abs(editor.value(for: DSParamKickDecay) - 0.64) > 0.001, clock.now < deadline {
+            try await clock.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(editor.value(for: DSParamKickDecay), 0.64, accuracy: 0.001)
+    }
+
     // 6. Sequencer Polyrhythm, Pattern Extend & Playback
     func testInvalidPresetLeavesProjectUnchanged() throws {
         let au = try makeAU()
