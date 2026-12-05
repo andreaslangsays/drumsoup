@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observation
 import AudioToolbox
 import SwiftUI
 
@@ -35,16 +35,16 @@ public enum CopyEraseSubMode: Equatable {
     case copyBankSelectDest(srcBank: Int)
 }
 
-/// High-frequency (30fps) visual telemetry isolated from DrumSoupStore so buttons, knobs,
-/// and the main layout NEVER re-render on audio meter or pad flash ticks!
+/// Playback state read by the transport, meters and pad indicators.
 @MainActor
-public final class DrumSoupTelemetry: ObservableObject {
-    @Published public var isPlaying: Bool = false
-    @Published public var currentMasterStep: Int = 0
-    @Published public var currentTrackSteps: [Int] = Array(repeating: 0, count: Int(DSInstrumentCount.rawValue))
-    @Published public var currentSongStep: Int = 0
-    @Published public var peakMeterMix: Float = 0.0
-    @Published public var padFlashLevels: [Double] = Array(repeating: 0.0, count: Int(DSInstrumentCount.rawValue))
+@Observable
+public final class DrumSoupTelemetry {
+    public var isPlaying: Bool = false
+    public var currentMasterStep: Int = 0
+    public var currentTrackSteps: [Int] = Array(repeating: 0, count: Int(DSInstrumentCount.rawValue))
+    public var currentSongStep: Int = 0
+    public var peakMeterMix: Float = 0.0
+    public var padFlashLevels: [Double] = Array(repeating: 0.0, count: Int(DSInstrumentCount.rawValue))
 }
 
 @MainActor
@@ -54,17 +54,26 @@ public protocol DrumSoupEditorBackend: AnyObject {
 }
 
 @MainActor
-public final class DrumSoupStore: ObservableObject {
+@Observable
+public final class DrumSoupStore {
+    @Observable
+    fileprivate final class ParameterValue {
+        var value: Float
+
+        init(_ value: Float) {
+            self.value = value
+        }
+    }
 
     public let backend: any DrumSoupEditorBackend
     public let isRunningStandalone: Bool
     public let telemetry = DrumSoupTelemetry()
     public var bridge: DrumSoupEngineBridge { backend.bridge }
     public var parameterTree: AUParameterTree? { backend.parameterTree }
-    public var externalParameterChange: ((DrumSoupParamID, Float) -> Void)?
-    public var externalBeginParameterGesture: ((DrumSoupParamID) -> Void)?
-    public var externalEndParameterGesture: ((DrumSoupParamID) -> Void)?
-    private var activeParameterGestures: Set<DrumSoupParamID> = []
+    @ObservationIgnored public var externalParameterChange: ((DrumSoupParamID, Float) -> Void)?
+    @ObservationIgnored public var externalBeginParameterGesture: ((DrumSoupParamID) -> Void)?
+    @ObservationIgnored public var externalEndParameterGesture: ((DrumSoupParamID) -> Void)?
+    @ObservationIgnored private var activeParameterGestures: Set<DrumSoupParamID> = []
 
     public func beginParameterGesture(_ pid: DrumSoupParamID) {
         guard activePLockStepIndex == nil || !canPLockParameter(pid),
@@ -81,78 +90,80 @@ public final class DrumSoupStore: ObservableObject {
             value(for: pid), originator: paramObserverToken, atHostTime: 0, eventType: .release)
     }
 
-    // Live parameter values mirrored from AUParameterTree
-    @Published public var paramValues: [DrumSoupParamID: Float] = [:]
+    // Each control tracks its own parameter, independent of other knobs and host automation.
+    private let parameterValues: [DrumSoupParamID: ParameterValue]
 
     // Mode & Hardware State
-    @Published public var mode: DrumSoupMode = .step
-    @Published public var selectedTrack: DrumSoupInstrumentID = DSInstrumentKick
-    @Published public var shiftHeld: Bool = false
-    @Published public var colorHeld: Bool = false
-    @Published public var colorLocked: Bool = false
-    @Published public var muteModeActive: Bool = false
-    @Published public var soloModeActive: Bool = false
-    @Published public var lastStepHeld: Bool = false
-    @Published public var saveHeld: Bool = false
-    @Published public var copyEraseMode: CopyEraseSubMode = .none
+    public var mode: DrumSoupMode = .step
+    public var selectedTrack: DrumSoupInstrumentID = DSInstrumentKick
+    public var shiftHeld: Bool = false
+    public var colorHeld: Bool = false
+    public var colorLocked: Bool = false
+    public var muteModeActive: Bool = false
+    public var soloModeActive: Bool = false
+    public var lastStepHeld: Bool = false
+    public var saveHeld: Bool = false
+    public var copyEraseMode: CopyEraseSubMode = .none
 
     // Step Groups (1..16 = 0, 17..32 = 1, 33..48 = 2, 49..64 = 3)
-    @Published public var currentStepGroup: Int = 0
-    @Published public var patternFollow: Bool = true
+    public var currentStepGroup: Int = 0
+    public var patternFollow: Bool = true
 
     // Parameter Lock Editing State
-    @Published public var pLockEditingStep: Int? = nil
-    @Published public var heldStepForEdit: Int? = nil
+    public var pLockEditingStep: Int? = nil
+    public var heldStepForEdit: Int? = nil
 
     // Keyboard Focus Navigation State
-    @Published public var focusZone: KeyboardFocusZone = .soundKnobs
-    @Published public var focusedKnobIndex: Int = 0
-    @Published public var focusedStepIndex: Int = 0
-    @Published public var keyboardCaptureEnabled: Bool = true
-    @Published public var statusBanner: String = ""
+    public var focusZone: KeyboardFocusZone = .soundKnobs
+    public var focusedKnobIndex: Int = 0
+    public var focusedStepIndex: Int = 0
+    public var keyboardCaptureEnabled: Bool = true
+    public var statusBanner: String = ""
 
     // Current-Track Swing/Random UI toggles
-    @Published public var swingCurrentTrackMode: Bool = false
-    @Published public var randomCurrentTrackMode: Bool = false
+    public var swingCurrentTrackMode: Bool = false
+    public var randomCurrentTrackMode: Bool = false
 
     // Song Recording State
-    @Published public var songRecording: Bool = false
-    @Published public var currentSongEntries: [(bank: Int, pattern: Int)] = []
+    public var songRecording: Bool = false
+    public var currentSongEntries: [(bank: Int, pattern: Int)] = []
 
     // Low-frequency state (only changes on user action or pattern transition!)
-    @Published public var isPlaying: Bool = false
-    @Published public var isRecording: Bool = false
-    @Published public var activeBank: Int = 0
-    @Published public var activePattern: Int = 0
-    @Published public var pendingBank: Int = -1
-    @Published public var pendingPattern: Int = -1
-    @Published public var activeSong: Int = 0
+    public var isPlaying: Bool = false
+    public var isRecording: Bool = false
+    public var activeBank: Int = 0
+    public var activePattern: Int = 0
+    public var pendingBank: Int = -1
+    public var pendingPattern: Int = -1
+    public var activeSong: Int = 0
 
     // Snapshot of current pattern & device settings
-    @Published public var patternSnapshot: DrumSoupPatternSnapshot
-    @Published public var settingsSnapshot: DrumSoupDeviceSettingsSnapshot
+    public var patternSnapshot: DrumSoupPatternSnapshot
+    public var settingsSnapshot: DrumSoupDeviceSettingsSnapshot
 
     // Temporary display override (e.g. Swing, Random, Shift Timing, Decimal BPM)
-    @Published public var displayOverrideText: String? = nil
-    private var displayOverrideClearTime: Date = .distantPast
+    public var displayOverrideText: String? = nil
+    @ObservationIgnored private var displayOverrideClearTime: Date = .distantPast
 
-    private var paramObserverToken: AUParameterObserverToken?
-    private var observedParameterTree: AUParameterTree?
-    private var telemetryTimer: Timer?
-    private var lastProjectRevision: UInt64 = 0
-    private var lastParameterProjectRevision: UInt64 = 0
-    private var lastFlashCounters: [UInt32] = Array(repeating: 0, count: Int(DSInstrumentCount.rawValue))
-    private var tapTimes: [Date] = []
-    private var lastStopTimes: [Date] = []
+    @ObservationIgnored private var paramObserverToken: AUParameterObserverToken?
+    @ObservationIgnored private var observedParameterTree: AUParameterTree?
+    @ObservationIgnored private var telemetryTimer: Timer?
+    @ObservationIgnored private var lastProjectRevision: UInt64 = 0
+    @ObservationIgnored private var lastParameterProjectRevision: UInt64 = 0
+    @ObservationIgnored private var lastFlashCounters: [UInt32] = Array(repeating: 0, count: Int(DSInstrumentCount.rawValue))
+    @ObservationIgnored private var tapTimes: [Date] = []
+    @ObservationIgnored private var lastStopTimes: [Date] = []
 
     public init(backend: any DrumSoupEditorBackend, standalone: Bool = false) {
         self.backend = backend
         self.isRunningStandalone = standalone
+        self.lastParameterProjectRevision = backend.bridge.projectRevision()
+        self.parameterValues = Dictionary(uniqueKeysWithValues: DrumSoupParameterCatalog.allSpecs.map { spec in
+            (spec.id, ParameterValue(backend.bridge.getParameter(spec.id)))
+        })
         self.editUndoManager.levelsOfUndo = 8
         self.patternSnapshot = backend.bridge.snapshotCurrentPattern()
         self.settingsSnapshot = backend.bridge.deviceSettings()
-
-        refreshParameterValues()
 
         if let tree = backend.parameterTree {
             self.observedParameterTree = tree
@@ -160,9 +171,7 @@ public final class DrumSoupStore: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self = self else { return }
                     let pid = DrumSoupParamID(rawValue: address)
-                    if abs((self.paramValues[pid] ?? -999) - value) > 0.0005 {
-                        self.paramValues[pid] = value
-                    }
+                    self.updateParameterValue(pid, value, tolerance: 0.0005)
                     if pid == DSParamActiveBank || pid == DSParamActivePattern || pid == DSParamPolyrhythmOn {
                         self.refreshSnapshots()
                     }
@@ -184,13 +193,13 @@ public final class DrumSoupStore: ObservableObject {
     }
 
     private func startTelemetryTimer() {
-        // 45 Hz smooth visual telemetry scheduled on .common RunLoop mode so step playhead,
-        // pad flashes, and OLED visualizer NEVER freeze while dragging knobs or pressing buttons!
+        // Keep visual feedback moving while AppKit tracks a mouse gesture.
         let timer = Timer(timeInterval: 1.0 / 45.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.pollTelemetry()
             }
         }
+        timer.tolerance = 0.002
         RunLoop.main.add(timer, forMode: .common)
         telemetryTimer = timer
     }
@@ -246,16 +255,11 @@ public final class DrumSoupStore: ObservableObject {
         if revision != lastParameterProjectRevision {
             refreshParameterValues()
         }
-        if revision != lastProjectRevision {
-            refreshSnapshots()
-        }
         let b = Int(bridge.activeBank())
         let p = Int(bridge.activePattern())
         let pb = Int(bridge.pendingBank())
         let pp = Int(bridge.pendingPattern())
-        if b != activeBank || p != activePattern {
-            activeBank = b
-            activePattern = p
+        if revision != lastProjectRevision || b != activeBank || p != activePattern {
             refreshSnapshots()
         }
         if pb != pendingBank { pendingBank = pb }
@@ -267,18 +271,13 @@ public final class DrumSoupStore: ObservableObject {
         if telemetry.currentSongStep != ss { telemetry.currentSongStep = ss }
 
         if parameterTree == nil {
-            for spec in DrumSoupParameterCatalog.allSpecs {
-                let value = bridge.getParameter(spec.id)
-                if abs((paramValues[spec.id] ?? value) - value) > 0.0005 {
-                    paramValues[spec.id] = value
-                }
+            for id in parameterValues.keys where id != DSParamTempoBPM {
+                updateParameterValue(id, bridge.getParameter(id), tolerance: 0.0005)
             }
         }
         let hostBPM = bridge.hostTempo()
         let liveBPM = hostBPM > 0 ? Float(hostBPM) : bridge.getParameter(DSParamTempoBPM)
-        if abs((paramValues[DSParamTempoBPM] ?? 120) - liveBPM) > 0.05 {
-            paramValues[DSParamTempoBPM] = liveBPM
-        }
+        updateParameterValue(DSParamTempoBPM, liveBPM, tolerance: 0.05)
 
         let peak = bridge.peakMeterMix()
         let clampedPeak: Float = peak < 0.004 ? 0.0 : peak
@@ -332,7 +331,7 @@ public final class DrumSoupStore: ObservableObject {
            let locked = pLockValue(for: pid, track: Int(selectedTrack.rawValue), step: stepIdx) {
             return locked
         }
-        return paramValues[pid] ?? bridge.getParameter(pid)
+        return parameterValues[pid]?.value ?? bridge.getParameter(pid)
     }
 
     public func isPLocked(_ pid: DrumSoupParamID) -> Bool {
@@ -363,7 +362,7 @@ public final class DrumSoupStore: ObservableObject {
         let isolatedGesture = !activeParameterGestures.contains(pid)
         if isolatedGesture { beginParameterGesture(pid) }
         defer { if isolatedGesture { endParameterGesture(pid) } }
-        paramValues[pid] = clamped
+        updateParameterValue(pid, clamped)
         externalParameterChange?(pid, clamped)
         bridge.setParameter(pid, value: clamped)
         parameterTree?.parameter(withAddress: pid.rawValue)?.setValue(clamped, originator: paramObserverToken)
@@ -1003,8 +1002,8 @@ public final class DrumSoupStore: ObservableObject {
 
     public static let maximumPresetBytes = 32 * 1024 * 1024
     private let editUndoManager = UndoManager()
-    @Published public private(set) var canUndoEdit = false
-    @Published public private(set) var canRedoEdit = false
+    public private(set) var canUndoEdit = false
+    public private(set) var canRedoEdit = false
 
     public func performUndoableEdit(_ name: String, _ edit: () throws -> Void) rethrows {
         let before = bridge.captureUndoState()
@@ -1071,13 +1070,14 @@ public final class DrumSoupStore: ObservableObject {
 
     private func refreshParameterValues() {
         lastParameterProjectRevision = bridge.projectRevision()
-        var restoredValues = paramValues
-        for spec in DrumSoupParameterCatalog.allSpecs {
-            restoredValues[spec.id] = bridge.getParameter(spec.id)
+        for id in parameterValues.keys {
+            updateParameterValue(id, bridge.getParameter(id))
         }
-        if restoredValues != paramValues {
-            paramValues = restoredValues
-        }
+    }
+
+    private func updateParameterValue(_ id: DrumSoupParamID, _ value: Float, tolerance: Float = 0) {
+        guard let parameter = parameterValues[id], abs(parameter.value - value) > tolerance else { return }
+        parameter.value = value
     }
 
     public func resetFactoryPreset() {

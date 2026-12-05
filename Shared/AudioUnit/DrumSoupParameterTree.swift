@@ -164,7 +164,7 @@ public enum DrumSoupParameterCatalog {
     ]
 
     public static let openHatSpecs: [DrumSoupParamSpec] = [
-        .init(id: DSParamOpenHatTone,  identifier: "openHatTone",  name: "Open Hat Tone",  shortLabel: "Tone",  min: 0, max: 1, defaultValue: 0.60, unit: .generic, valueStrings: nil, isSwitch: false),
+        .init(id: DSParamOpenHatTone,  identifier: "openHatTone",  name: "Open Hat Tone Trim", shortLabel: "Trim",  min: 0, max: 1, defaultValue: 0.60, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamOpenHatDecay, identifier: "openHatDecay", name: "Open Hat Decay", shortLabel: "Decay", min: 0, max: 1, defaultValue: 0.50, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamOpenHatMetal, identifier: "openHatMetal", name: "Open Hat Metal", shortLabel: "Metal", min: 0, max: 1, defaultValue: 0.68, unit: .generic, valueStrings: nil, isSwitch: false),
         .init(id: DSParamOpenHatLevel, identifier: "openHatLevel", name: "Open Hat Level", shortLabel: "Level", min: 0, max: 1, defaultValue: 0.72, unit: .generic, valueStrings: nil, isSwitch: false),

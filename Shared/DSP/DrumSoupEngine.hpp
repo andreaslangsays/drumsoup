@@ -352,6 +352,7 @@ private:
 public:
     void reset(double sampleRate) {
         sampleRate_ = std::isfinite(sampleRate) && sampleRate >= 8000.0 && sampleRate <= 768000.0 ? sampleRate : 44100.0;
+        dirtyVoices_.reset();
         fadeFrames_ = std::max(2, static_cast<int>(sampleRate_ * 0.0006));
         retriggerFades_.fill({});
         kickVoice_.reset();
@@ -364,8 +365,8 @@ public:
         hiHatVoice_.reset();
         fmVoice_.reset();
         metroVoice_.reset();
-        masterDistL_.reset(sampleRate_);
-        masterDistR_.reset(sampleRate_);
+        masterDistL_.reset();
+        masterDistR_.reset();
         rng_.seed(0xD5001234u);
         clearScheduledTriggers();
         ramps_.fill({});
@@ -651,7 +652,6 @@ public:
             const bool ramping = rampIDs_.any();
             if (ramping) applyRamps();
             applyTimedMIDI();
-            const bool parameterEvent = nextEvent < events.size() && events[nextEvent].sampleOffset <= s;
             while (nextEvent < events.size() && events[nextEvent].sampleOffset <= s) {
                 applyRenderEvent(events[nextEvent++]);
             }
@@ -685,7 +685,7 @@ public:
                     int64_t curMetroIdx  = static_cast<int64_t>(std::floor(totalBeatsPlayed_ / metroDurBeats));
                     if (triggerStepZeroOnStart_ || curMetroIdx > prevMetroIdx) {
                         bool downbeat = (curMetroIdx % 4 == 0);
-                        metroVoice_.trigger(downbeat);
+                        metroVoice_.trigger(downbeat, sampleRate_);
                     }
                 }
 
@@ -766,7 +766,7 @@ public:
                 triggerVoiceInternal(trigger.instrument, trigger.velocity, trigger.accent, trigger.color, vp, locks);
             }
 
-            if ((renderSample_ & 7) == 0 || parameterEvent || ramping) updateVoiceParameters();
+            if (dirtyVoices_.any()) updateVoiceParameters();
 
             // Process all 10 analog voices
             float vKick   = retriggerFades_[DSInstrumentKick].apply(kickVoice_.process(sampleRate_));
@@ -778,7 +778,7 @@ public:
             float vCowbell = retriggerFades_[DSInstrumentCowbell].apply(cowbellVoice_.process(sampleRate_));
             float vHats   = retriggerFades_[DSInstrumentClosedHat].apply(hiHatVoice_.process(sampleRate_));
             float vFM     = retriggerFades_[DSInstrumentFM].apply(fmVoice_.process(sampleRate_));
-            float vMetro  = metroOn ? metroVoice_.process(sampleRate_, renderParameter(DSParamMetroVolume)) : 0.0f;
+            float vMetro  = metroOn ? metroVoice_.process(renderParameter(DSParamMetroVolume)) : 0.0f;
 
             // Multi-Out Bus Routing (10 Stereo Buses)
             // Classic Mode: Bus 1=Kick, Bus 2=Snares (1+2), Bus 8=Hi-Hats (CH+OH), Bus 9=FM (Toms/Cym/Cow remain in Mix)
@@ -918,6 +918,7 @@ private:
     }
 
     void writeRenderParameter(DrumSoupParamID id, float value) {
+        if (renderValues_[id] != value) markVoiceParameterChanged(id);
         renderValues_[id] = value;
         auto current = params_[id].load(std::memory_order_relaxed);
         if (tagEpoch(current) == renderAux_.epoch) {
@@ -955,6 +956,9 @@ private:
         if (controlRestoreEpoch_.load(std::memory_order_acquire) != expected) return;
         lastRenderSelection_ = selection;
         renderSelection_ = Selection::unpack(static_cast<uint32_t>(selection));
+        for (size_t id = DSParamKickDecay; id <= DSParamFMFeedback; ++id) {
+            if (values[id] != renderValues_[id]) markVoiceParameterChanged(id);
+        }
         renderValues_ = values;
     }
 
@@ -1312,26 +1316,42 @@ private:
         return vp;
     }
 
+    void markVoiceParameterChanged(size_t id) {
+        if (id > DSParamFMFeedback) return;
+        static constexpr std::array firstParameter{
+            DSParamKickDecay, DSParamSnare1Decay, DSParamSnare2Decay, DSParamTomHiPitch, DSParamTomLowPitch,
+            DSParamCymDecay, DSParamCowPitch, DSParamClosedHatTone, DSParamOpenHatTone, DSParamFMModPitch
+        };
+        // Closed Hat Tone is the common filter control for both hats.
+        if (id == DSParamClosedHatTone) dirtyVoices_.set(DSInstrumentOpenHat);
+        const auto boundary = std::upper_bound(firstParameter.begin(), firstParameter.end(), id);
+        dirtyVoices_.set(static_cast<size_t>(boundary - firstParameter.begin() - 1));
+    }
+
     void updateVoiceParameters() {
         const VoiceParams base = captureBaseVoiceParams();
-        auto values = [&](int instrument) {
-            VoiceParams params = base;
-            if (voiceLocks_[instrument].any()) {
-                for (size_t i = 0; i < DSParamMaxAddress; ++i) {
-                    if (voiceLocks_[instrument][i]) params.values[i] = lockedValues_[instrument].values[i];
-                }
+        auto update = [&](auto& voice, int instrument) {
+            if (!voice.active || !dirtyVoices_[instrument]) return;
+            if (voiceLocks_[instrument].none()) {
+                voice.updateLiveParams(base, sampleRate_);
+                return;
             }
-            return params;
+            VoiceParams params = base;
+            for (size_t i = 0; i < DSParamMaxAddress; ++i) {
+                if (voiceLocks_[instrument][i]) params.values[i] = lockedValues_[instrument].values[i];
+            }
+            voice.updateLiveParams(params, sampleRate_);
         };
-        kickVoice_.updateLiveParams(values(DSInstrumentKick), false);
-        snare1Voice_.updateLiveParams(values(DSInstrumentSnare1), false);
-        snare2Voice_.updateLiveParams(values(DSInstrumentSnare2), false, sampleRate_);
-        tomHiVoice_.updateLiveParams(values(DSInstrumentTomHi), false);
-        tomLowVoice_.updateLiveParams(values(DSInstrumentTomLow), false);
-        cymbalVoice_.updateLiveParams(values(DSInstrumentCymbal), false, sampleRate_);
-        cowbellVoice_.updateLiveParams(values(DSInstrumentCowbell), false, sampleRate_);
-        hiHatVoice_.updateLiveParams(values(activeHat_), false, sampleRate_);
-        fmVoice_.updateLiveParams(values(DSInstrumentFM), false);
+        update(kickVoice_, DSInstrumentKick);
+        update(snare1Voice_, DSInstrumentSnare1);
+        update(snare2Voice_, DSInstrumentSnare2);
+        update(tomHiVoice_, DSInstrumentTomHi);
+        update(tomLowVoice_, DSInstrumentTomLow);
+        update(cymbalVoice_, DSInstrumentCymbal);
+        update(cowbellVoice_, DSInstrumentCowbell);
+        update(hiHatVoice_, activeHat_);
+        update(fmVoice_, DSInstrumentFM);
+        dirtyVoices_.reset();
     }
 
     bool isTrackAudible(int inst) const {
@@ -1376,10 +1396,10 @@ private:
                 snare2Voice_.trigger(vel, isAccent, isColor, vp, sampleRate_);
                 break;
             case DSInstrumentTomHi:
-                tomHiVoice_.trigger(vel, isAccent, isColor, vp);
+                tomHiVoice_.trigger(vel, isAccent, isColor, vp, sampleRate_);
                 break;
             case DSInstrumentTomLow:
-                tomLowVoice_.trigger(vel, isAccent, isColor, vp);
+                tomLowVoice_.trigger(vel, isAccent, isColor, vp, sampleRate_);
                 break;
             case DSInstrumentCymbal:
                 cymbalVoice_.trigger(vel, isAccent, isColor, vp, sampleRate_);
@@ -1394,7 +1414,7 @@ private:
                 hiHatVoice_.trigger(true, vel, isAccent, isColor, vp, sampleRate_);
                 break;
             case DSInstrumentFM:
-                fmVoice_.trigger(vel, isAccent, isColor, vp);
+                fmVoice_.trigger(vel, isAccent, isColor, vp, sampleRate_);
                 break;
             default:
                 break;
@@ -1708,6 +1728,7 @@ private:
     PreparedProject initialRenderProject_{};
     PreparedProject* renderProject_ = &initialRenderProject_;
     std::array<float, DSParamMaxAddress> renderValues_{};
+    std::bitset<DSInstrumentCount> dirtyVoices_;
     Selection renderSelection_{};
     uint64_t lastRenderSelection_ = 0;
     AuxiliarySnapshot renderAux_{};

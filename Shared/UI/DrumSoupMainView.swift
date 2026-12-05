@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 public struct DrumSoupMainView: View {
-    @ObservedObject public var store: DrumSoupStore
+    public var store: DrumSoupStore
     @StateObject private var keyboard = DrumSoupKeyboardController()
     @ObservedObject private var l10n = LocalizationManager.shared
     @State private var showSettingsSheet: Bool = false

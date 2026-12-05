@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 public struct SettingsAndKeyLearnSheet: View {
-    @ObservedObject public var store: DrumSoupStore
+    public var store: DrumSoupStore
     @ObservedObject public var keyboard: DrumSoupKeyboardController
     @ObservedObject private var l10n = LocalizationManager.shared
     @Environment(\.dismiss) private var dismiss

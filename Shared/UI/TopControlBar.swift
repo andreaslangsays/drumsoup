@@ -1,7 +1,7 @@
 import SwiftUI
 
 public struct TopControlBar: View {
-    @ObservedObject public var store: DrumSoupStore
+    public var store: DrumSoupStore
     @ObservedObject public var keyboard: DrumSoupKeyboardController
     @ObservedObject private var l10n = LocalizationManager.shared
     var compact = false
@@ -565,7 +565,7 @@ private struct TouchStripPress: ViewModifier {
 // MARK: - Isolated High-Frequency Telemetry Leaf Views (Zero Parent Re-Renders!)
 
 private struct OLEDLiveDisplay: View {
-    @ObservedObject var telemetry: DrumSoupTelemetry
+    var telemetry: DrumSoupTelemetry
     let displayText: String
     let isOverride: Bool
     var compact = false
@@ -601,21 +601,8 @@ private struct OLEDLiveDisplay: View {
                         .foregroundColor(DSTheme.textMuted)
                 }
 
-                // GPU Canvas 10-band reactive OP-1 OLED bar graph
-                Canvas { ctx, sz in
-                    let count = 10
-                    let gap: CGFloat = 2.5
-                    let barW = (sz.width - gap * CGFloat(count - 1)) / CGFloat(count)
-                    for i in 0..<count {
-                        let inst = DrumSoupInstrumentID(rawValue: Int32(i))
-                        let level = max(0.14, telemetry.padFlashLevels[i])
-                        let h = CGFloat(level) * sz.height
-                        let x = CGFloat(i) * (barW + gap)
-                        let rect = CGRect(x: x, y: sz.height - h, width: barW, height: h)
-                        ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(DSTheme.accentColor(for: inst)))
-                    }
-                }
-                .frame(width: compact ? 76 : 92, height: compact ? 9 : 14)
+                OLEDPadLevelsView(telemetry: telemetry)
+                    .frame(width: compact ? 76 : 92, height: compact ? 9 : 14)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
@@ -624,10 +611,32 @@ private struct OLEDLiveDisplay: View {
     }
 }
 
-private struct OutputPeakMeterView: View {
-    @ObservedObject var telemetry: DrumSoupTelemetry
+private struct OLEDPadLevelsView: View {
+    var telemetry: DrumSoupTelemetry
 
     var body: some View {
+        let levels = telemetry.padFlashLevels
+        Canvas { ctx, sz in
+            let count = 10
+            let gap: CGFloat = 2.5
+            let barW = (sz.width - gap * CGFloat(count - 1)) / CGFloat(count)
+            for i in 0..<count {
+                let inst = DrumSoupInstrumentID(rawValue: Int32(i))
+                let level = max(0.14, levels[i])
+                let h = CGFloat(level) * sz.height
+                let x = CGFloat(i) * (barW + gap)
+                let rect = CGRect(x: x, y: sz.height - h, width: barW, height: h)
+                ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(DSTheme.accentColor(for: inst)))
+            }
+        }
+    }
+}
+
+private struct OutputPeakMeterView: View {
+    var telemetry: DrumSoupTelemetry
+
+    var body: some View {
+        let peak = telemetry.peakMeterMix
         Canvas { ctx, sz in
             let segs = 8
             let gap: CGFloat = 2
@@ -635,7 +644,7 @@ private struct OutputPeakMeterView: View {
             let w: CGFloat = 4.5
             for ch in 0..<2 {
                 let x = CGFloat(ch) * (w + 2)
-                let lvl = telemetry.peakMeterMix * (ch == 0 ? 1.0 : 0.96)
+                let lvl = peak * (ch == 0 ? 1.0 : 0.96)
                 for seg in 0..<segs {
                     let y = sz.height - CGFloat(seg + 1) * h - CGFloat(seg) * gap
                     let lit = lvl > Float(seg) / Float(segs)
@@ -650,7 +659,7 @@ private struct OutputPeakMeterView: View {
 }
 
 private struct StepGroupLEDsView: View {
-    @ObservedObject var telemetry: DrumSoupTelemetry
+    var telemetry: DrumSoupTelemetry
     let patternLength: Int
     let currentStepGroup: Int
     let onSelectGroup: (Int) -> Void

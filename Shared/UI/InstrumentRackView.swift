@@ -1,7 +1,7 @@
 import SwiftUI
 
 public struct InstrumentRackView: View {
-    @ObservedObject public var store: DrumSoupStore
+    public var store: DrumSoupStore
     @ObservedObject public var keyboard: DrumSoupKeyboardController
 
     @ObservedObject private var l10n = LocalizationManager.shared
@@ -150,7 +150,7 @@ public struct InstrumentRackView: View {
             colorLabel: "HARMONICS",
             colorPID: DSParamOpenHatColor,
             knobPairs: [
-                [(DSParamOpenHatDecay, "OH Dcy"), (DSParamOpenHatTone, "Tone")],
+                [(DSParamOpenHatDecay, "OH Dcy"), (DSParamOpenHatTone, "Trim")],
                 [(DSParamOpenHatMetal, "Metal")],
                 [(DSParamOpenHatLevel, "Level")]
             ]
@@ -600,7 +600,7 @@ public struct InstrumentRackView: View {
 // MARK: - Responsive Pad Button (Instant Press Firing + Isolated Telemetry Flash!)
 
 private struct GrooveboxPadButton: View {
-    @ObservedObject var telemetry: DrumSoupTelemetry
+    var telemetry: DrumSoupTelemetry
     let instrument: DrumSoupInstrumentID
     let label: String
     let keyLabel: String

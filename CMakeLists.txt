@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "14.0" CACHE STRING "Minimum macOS version")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "macOS architectures")
-project(DrumSoup VERSION 0.3.2 LANGUAGES CXX)
+project(DrumSoup VERSION 0.3.3 LANGUAGES CXX)
 
 add_library(DrumSoupDSP INTERFACE)
 target_compile_features(DrumSoupDSP INTERFACE cxx_std_20)

@@ -150,7 +150,7 @@ public final class DrumSoupKeyboardController: ObservableObject {
     @Published public var selectedLayoutID: String = "de-qwertz"
     @Published public var bindings: [KeyboardAction: KeyToken] = [:]
     @Published public var learningAction: KeyboardAction? = nil
-    @Published public var lastPressedKeyLabel: String = ""
+    public var lastPressedKeyLabel: String = ""
 
     private var layoutsByID: [String: KeyboardLayoutDefinition] = [:]
     private var activeFallbacks: [UInt16: String] = [:]

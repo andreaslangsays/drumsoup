@@ -77,7 +77,7 @@ Build the Universal or Apple Silicon VST3 package from the repository root.
 ./Scripts/build_installer.sh --release --vst3
 ```
 
-The development installers for [Universal](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.2/DrumSoup-Impact-VST3-0.3.2-macOS-local.pkg) and [Apple Silicon](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.2/DrumSoup-Impact-VST3-0.3.2-macOS-arm64-local.pkg) contain a locally signed plug-in in an unsigned package. The release
+The development installers for [Universal](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.3/DrumSoup-Impact-VST3-0.3.3-macOS-local.pkg) and [Apple Silicon](https://github.com/andreaslangsays/drumsoup/releases/download/v0.3.3/DrumSoup-Impact-VST3-0.3.3-macOS-arm64-local.pkg) contain a locally signed plug-in in an unsigned package. The release
 command requires the Developer ID identities and notary profile described
 in the [main README](../README.md#macos-installers).
 
