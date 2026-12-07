@@ -5,12 +5,16 @@
 <h1 align="center">DrumSoup Impact</h1>
 
 <p align="center">
-  <strong>Analog-modeled Drum Synthesizer, Groovebox Sequencer &amp; AUv3 Instrument for macOS</strong><br>
+  <strong>Analog-modeled Drum Synthesizer, Groovebox Sequencer &amp; AUv3 / VST3 Instrument for macOS</strong><br>
   <em>Version <code>0.3.3</code> · macOS 14+ (Apple Silicon &amp; Intel) · Standalone App + AUv3 (<code>aumu</code>) + VST3 · EN / DE · GNU GPLv3</em>
 </p>
 
 <p align="center">
   <a href="#english">🇬🇧 English</a> &nbsp;|&nbsp; <a href="#deutsch">🇩🇪 Deutsch</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshot.png" alt="DrumSoup Impact macOS App Screenshot" width="900">
 </p>
 
 ---
@@ -19,10 +23,10 @@
 
 ## 🇬🇧 English
 
-**DrumSoup Impact** is a free, open-source native macOS application with an embedded **Audio Unit v3 Instrument (AUv3)** — crafted as an affectionate, tongue-in-cheek virtual homage to the **Arturia DrumBrute Impact**, thoughtfully expanded for modern DAW production:
+**DrumSoup Impact** is a free, open-source native macOS application with **Audio Unit v3 (AUv3)** and **VST3** instrument plug-ins — crafted as an affectionate, tongue-in-cheek virtual homage to the **Arturia DrumBrute Impact**, thoughtfully expanded for modern DAW production:
 
 - **All 10 drum voices independently sculptable** — dedicated knobs for Tom Hi & Tom Low as well as Cymbal & Cowbell, plus extended sound-shaping controls while keeping the original Arturia DrumBrute Impact knob layout and sonic behavior front and center
-- **Dual automation**: every knob *and* switch (Color, Mute, Solo, Distortion On, Touch-Strip, Bank/Pattern/Song, Polyrhythm) is exposed as a sample-accurate **DAW AU parameter**, **plus** internal **Step Parameter Locks** inside the sequencer
+- **Dual automation**: every knob *and* switch (Color, Mute, Solo, Distortion On, Touch-Strip, Bank/Pattern/Song, Polyrhythm) is exposed as a sample-accurate **DAW parameter (AUv3 & VST3)**, **plus** internal **Step Parameter Locks** inside the sequencer
 - **100% MIDI-compatible with the Arturia DrumBrute Impact** — drop existing hardware MIDI recordings straight onto a DrumSoup Impact track
 - **Multilingual & switchable keyboard layouts (JSON-driven)**: ships with **English (EN / QWERTY)** and **German (DE / QWERTZ)** plus per-layout **Key-Learn**; adding new languages and layouts (ES, FR-AZERTY, IT, SV, PL, …) requires zero Swift code changes
 - **Modern shimmering Groovebox UI** with GPU-accelerated Canvas encoders, live OLED visualizer, non-blocking 45 Hz playhead animation, and **10-Bus Multi-Out** (Extended Individual-Out mode or Classic 4-Out Hardware Homage)
@@ -70,7 +74,7 @@ All voices are synthesized 100% in real time (zero samples), so live tweaking, D
   - **Swing** (`50–75%`, global & per track) + **Shift Timing** (`-50%` to `+50%` per step or track)
   - **Random** (`0–100%`, global & per track + Step-Repeat Randomizer)
   - **Touch-Strip**: **Roller** (live & rec), **Looper** (preserving underlying song timeline), and **Step Repeat** (`1–4`)
-- **DAW AU Automation**: all sound knobs (rampable) and state switches are exposed via `AUParameterTree` in Logic Pro, Ableton Live, GarageBand, Reaper, etc.
+- **DAW Automation (AUv3 & VST3)**: all sound knobs (rampable) and state switches are exposed via `AUParameterTree` / VST3 parameters in Logic Pro, Ableton Live, GarageBand, Reason, Reaper, etc.
 - **Internal Step Parameter Locks**: press **`'`** (EN) / **`Ä`** (DE) or right-click any step to lock any parameter or switch on that step (cyan ring & step badge). On the next unlocked step, the voice seamlessly returns to the live/automated value.
 
 ### 100% Arturia DrumBrute Impact MIDI Compatibility
@@ -170,9 +174,10 @@ auval -v aumu drsp DrSp
 
 ```text
 DrumSoup/
+├── CMakeLists.txt      # CMake build for the macOS VST3 plug-in, smoke test & C++ core tests
 ├── Shared/
 │   ├── DSP/            # C++20 realtime synthesis (10 voices), 64-step sequencer, P-Locks, ObjC++ bridge
-│   ├── AudioUnit/      # AUv3 AUAudioUnit, 89-parameter AUParameterTree, AUViewController
+│   ├── AudioUnit/      # AUv3 AUAudioUnit, 88-parameter AUParameterTree, AUViewController
 │   ├── Model/          # DrumSoupStore, isolated DrumSoupTelemetry, LocalizationManager, KeyboardController
 │   ├── Resources/
 │   │   ├── Locales/    # JSON locale catalogs (de.json, en.json, extensible for es/fr/it/sv/pl …)
@@ -180,9 +185,11 @@ DrumSoup/
 │   └── UI/             # SwiftUI Groovebox interface & GPU Canvas encoders
 ├── DrumSoupApp/        # macOS Standalone host (AVAudioEngine + AVAudioSourceNode + CoreMIDI) & AppIcon.icns
 ├── DrumSoupAU/         # AUv3 Instrument Extension (aumu / drsp / DrSp)
+├── VST3/               # macOS VST3 Instrument processor, Cocoa SwiftUI editor & SDK smoke tests
 ├── DrumSoupTests/      # XCTest and portable C++ render regression tests
 ├── Installer/          # macOS .pkg Distribution, HTML screens & postinstall AUv3 registration
-└── Scripts/            # Xcode project generator, Installer launcher & .pkg builder
+├── Scripts/            # Xcode project generator, Installer launcher & .pkg builder
+└── docs/               # Documentation and app screenshot
 ```
 
 Run unit tests:
@@ -203,10 +210,10 @@ Licensed under the **GNU General Public License v3.0 (GPLv3)** — see [LICENSE]
 
 ## 🇩🇪 Deutsch &nbsp;<sup><a href="#english">↑ English</a></sup>
 
-**DrumSoup Impact** ist eine freie, native macOS-App mit eingebettetem **Audio Unit v3 Instrument (AUv3)** – konzipiert als liebevoll-ironische virtuelle Hommage an den **Arturia DrumBrute Impact**, aber konsequent weitergedacht für die DAW-Welt:
+**DrumSoup Impact** ist eine freie, native macOS-App samt **Audio Unit v3 (AUv3)**- und **VST3**-Instrument-Plug-ins – konzipiert als liebevoll-ironische virtuelle Hommage an den **Arturia DrumBrute Impact**, aber konsequent weitergedacht für die DAW-Welt:
 
 - **Alle 10 Drum-Stimmen komplett unabhängig bearbeitbar** – getrennte Regler für Tom Hi & Tom Low sowie Cymbal & Cowbell plus erweiterte Klangparameter, bei am Original orientierter Regler-Reihenfolge und Klangcharakteristik
-- **Doppelte Automatisierung**: Alle Regler *und* Schalter (Color, Mute, Solo, Distortion On, Touch-Strip, Bank/Pattern/Song, Polyrhythm) als echte **DAW-AU-Parameter** automatisierbar **plus** interne **Step Parameter Locks** direkt im Sequenzer
+- **Doppelte Automatisierung**: Alle Regler *und* Schalter (Color, Mute, Solo, Distortion On, Touch-Strip, Bank/Pattern/Song, Polyrhythm) als echte **DAW-Parameter (AUv3 & VST3)** automatisierbar **plus** interne **Step Parameter Locks** direkt im Sequenzer
 - **100 % MIDI-kompatibel zum Arturia DrumBrute Impact** – bestehende Hardware-MIDI-Aufnahmen können einfach auf eine DrumSoup-Impact-Spur gezogen werden
 - **Mehrsprachig & internationale Tastaturlayouts (JSON-basiert)**: Ab Werk **Deutsch (DE / QWERTZ)** und **Englisch (EN / QWERTY)** inkl. freiem **Key-Learn** pro Layout; weitere Sprachen & Layouts (ES, FR-AZERTY, IT, SV, PL …) lassen sich ohne Swift-Code als einfache JSON-Dateien ergänzen
 - **Modernes Groovebox-UI** mit GPU-beschleunigten Encodern, OLED-Live-Visualizer, ruckelfreier 45-Hz-Step-Animation (auch während Reglerbewegungen) und **10-Bus-Multi-Out** (Erweiterter Einzelausgangs-Modus oder Classic Hardware-Hommage)
@@ -254,7 +261,7 @@ Alle Klänge werden komplett synthetisch in Echtzeit berechnet (keine Samples), 
   - **Swing** (`50–75 %`, Global & pro Spur) + **Shift Timing** (`-50 %` bis `+50 %` pro Step oder Spur)
   - **Random** (`0–100 %`, Global & pro Spur + Step-Repeat-Randomizer)
   - **Touch-Strip**: **Roller** (Live & Rec), **Looper** (mit weiterlaufendem Song-Timing) und **Step Repeat** (`1–4`)
-- **DAW-AU-Automation**: Alle Klangregler (samplegenau rampbar) sowie alle Zustandsschalter sind über den `AUParameterTree` in Logic Pro, Ableton Live, GarageBand, Reaper & Co. automatisierbar.
+- **DAW-Automation (AUv3 & VST3)**: Alle Klangregler (samplegenau rampbar) sowie alle Zustandsschalter sind über den `AUParameterTree` bzw. als VST3-Parameter in Logic Pro, Ableton Live, GarageBand, Reason, Reaper & Co. automatisierbar.
 - **Interne Step Parameter Locks**: Mit **`Ä`** (DE) bzw. **`'`** (EN) oder Rechtsklick auf einen Step beliebige Klangparameter und Schalter pro Step locken (cyanfarbener Ring am Regler & Indikator am Step). Beim nächsten ungelockten Step kehrt der Klang nahtlos auf den aktuellen Basis-/Automationswert zurück.
 
 ### VST3-Build
@@ -329,6 +336,7 @@ Setze `DRUMSOUP_APPLICATION_IDENTITY` und `DRUMSOUP_INSTALLER_IDENTITY` auf die 
 
 Das Skript baut standardmäßig Universal-Pakete. Für ein reines Apple-Silicon-Paket gib `--arm64` als drittes Argument an. Das Skript signiert die Bundles mit Hardened Runtime, signiert das Paket und reicht es bei Apple zur Notarisierung ein. Nach dem Anheften und Prüfen des Tickets schreibt es das Paket nach `dist/`.
 
+#### Nutzung in deiner DAW
 - **AUv3** — AU-Instrumente → DrumSoup → DrumSoup Impact.
 - **VST3** — DrumSoup Impact in der VST3-Instrumentenliste der DAW.
 
